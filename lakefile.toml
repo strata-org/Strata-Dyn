@@ -6,6 +6,11 @@ defaultTargets = ["StrataDynPlaceholder"]
 warningAsError = true
 
 [[require]]
+name = "StrataDDM"
+git = "https://github.com/strata-org/Strata-DDM"
+rev = "main"
+
+[[require]]
 name = "Strata"
 git = "https://github.com/strata-org/Strata.git"
 rev = "main"
