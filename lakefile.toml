@@ -1,6 +1,7 @@
 name = "StrataDyn"
 version = "0.1.0"
-defaultTargets = ["StrataDynPlaceholder"]
+defaultTargets = ["StrataDyn", "StrataDynTest", "strataDynRecheck"]
+testDriver = "StrataDynTestMain"
 
 [leanOptions]
 warningAsError = true
@@ -16,4 +17,23 @@ git = "https://github.com/strata-org/Strata.git"
 rev = "main"
 
 [[lean_lib]]
-name = "StrataDynPlaceholder"
+name = "StrataDyn"
+globs = ["StrataDyn.+"]
+
+[[lean_lib]]
+name = "StrataDynTest"
+globs = ["StrataDynTest.+"]
+
+[[lean_exe]]
+name = "StrataDynTestMain"
+needs = ["StrataDyn", "StrataDynTest", "strataDynRecheck"]
+
+# Checks the tables of one built module again, with all compiled code in view; the test
+# `StrataDynTestExtra/DynRecheckTest.lean` runs it once per module that holds a table.
+[[lean_exe]]
+name = "strataDynRecheck"
+root = "StrataDynRecheck"
+needs = ["StrataDyn"]
+# The check runs code of the imported modules, such as their environment extensions, in Lean's
+# interpreter.
+supportInterpreter = true
