@@ -1,3 +1,7 @@
+# Reference workflow for GitHub repos using the Strata PR import pipeline.
+# Copy this file to .github/workflows/pr-import.yml in the target GitHub repo.
+# Update IAM_ROLE_ARN to match the stage (Beta/Prod) and AWS account.
+
 name: PR Import
 
 # Both triggers are required for merge queue to work correctly — merge_group fires the
@@ -13,17 +17,17 @@ permissions:
   issues: write
   pull-requests: write
 
-# One import per queue entry; each entry gets a unique group via the SHA in head_ref.
+# One import per queued PR; a newer entry supersedes an in-flight one.
 concurrency:
   group: pr-import-${{ github.event.merge_group.head_ref || github.event.pull_request.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   DOWNLOAD_FOLDER: '.build-scripts/'
   SCRIPT_LOCATION: 'scripts/pr-import-build.sh'
   IAM_ROLE_ARN: 'arn:aws:iam::361103952626:role/StrataGitHubActions-Role-Prod'
-  ROLE_SESSION_DURATION_SECONDS: 7200
-  TIMEOUT_MINUTES: 120
+  ROLE_SESSION_DURATION_SECONDS: 10800
+  TIMEOUT_MINUTES: 180
   AWS_REGION: 'us-west-2'
   # To target a non-default stage, set START_FUNCTION and STATUS_FUNCTION here.
   # Defaults in pr-import-build.sh are used otherwise.
@@ -42,7 +46,7 @@ jobs:
           BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: |
           set -euo pipefail
-          if [[ "$HEAD_REF" =~ pr-([0-9]+)-[0-9a-f]+$ ]]; then
+          if [[ "$HEAD_REF" =~ pr-([0-9]+)- ]]; then
             pr_number="${BASH_REMATCH[1]}"
           else
             echo "::error::Could not parse PR number from head_ref: $HEAD_REF"
