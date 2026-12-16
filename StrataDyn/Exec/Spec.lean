@@ -26,7 +26,7 @@ tree satisfies a spec" means, once for every such proof:
 The statement is over `Sem ε E α` for an arbitrary `ε` and `E`, the rule's own generic
 parameters, so a lemma about a rule is proved with the rule's capabilities, not at the machine's
 tags.  `sat_bind` takes a goal through a `do` block, `Sat.bind` composes lemmas about helpers,
-and `Sat.mono` weakens a postcondition.
+`Sat.mono` weakens a postcondition, and `Sat.ext` adds to it that the ghost state grew.
 
 A rule's lemma assumes what its regions promise, rely-guarantee: `RegionSpec`, with the `Sat`
 lemma of running a region, `RegionSpec.sat`.  `Exec/CertModel.lean` is one choice of `G` and
@@ -133,6 +133,32 @@ theorem Spec.Sat.mono {Q Q₁ : G → α → Prop} (hQ : ∀ g a, Q g a → Q₁
       rw [Spec.SatAfter] at h ⊢
       exact ⟨h.1, ih g h.2⟩)
     t g h
+
+/-- **A tree that satisfies a spec satisfies it with "the ghost state grew from `g`" added to its
+postcondition**, when the spec's growth is reflexive and transitive. -/
+theorem Spec.Sat.ext (hr : ∀ g, V.Ext g g) (ht : ∀ a b c, V.Ext a b → V.Ext b c → V.Ext a c)
+    {Q : G → α → Prop} {t : Sem ε E α} {g : G} (h : V.Sat Q g t) :
+    V.Sat (fun g₁ a => V.Ext g g₁ ∧ Q g₁ a) g t :=
+  Sem.rec (motive_1 := fun t => ∀ g, V.Sat Q g t → ∀ g₀, V.Ext g₀ g →
+      V.Sat (fun g₁ a => V.Ext g₀ g₁ ∧ Q g₁ a) g t)
+    (motive_2 := fun p => ∀ g, V.SatAfter Q g p → ∀ g₀, V.Ext g₀ g →
+      V.SatAfter (fun g₁ a => V.Ext g₀ g₁ ∧ Q g₁ a) g p)
+    (fun _ _ h _ he => Spec.sat_ret.mpr ⟨he, Spec.sat_ret.mp h⟩)
+    (fun s _ h _ _ => by
+      cases s with
+      | jump e => exact Spec.sat_jump.mpr (Spec.sat_jump.mp h)
+      | fault f => exact Spec.sat_fault)
+    (fun _ ih g h g₀ he => Spec.sat_choose.mpr fun c => ih c g (Spec.sat_choose.mp h c) g₀ he)
+    (fun _ _ ih g h g₀ he =>
+      have h := Spec.sat_vis.mp h
+      Spec.sat_vis.mpr ⟨h.1, fun g₁ he₁ o ho => ih o g₁ (h.2 g₁ he₁ o ho) g₀ (ht _ _ _ he he₁)⟩)
+    (fun _ ih g h g₀ he => by
+      rw [Spec.Sat] at h ⊢
+      exact fun w hw => ih w g (h w hw) g₀ he)
+    (fun _ _ ih g h g₀ he => by
+      rw [Spec.SatAfter] at h ⊢
+      exact ⟨h.1, ih g h.2 g₀ he⟩)
+    t g h g (hr g)
 
 end
 
