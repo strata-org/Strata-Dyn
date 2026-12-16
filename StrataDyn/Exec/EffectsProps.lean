@@ -320,6 +320,19 @@ theorem FnAll.imp {I : Ty → Type} {X : Type} {P P' : X → Prop} (h : ∀ x, P
   | [], _, hf => h _ hf
   | _ :: _, _, hf => fun a => FnAll.imp h (hf a)
 
+/-- If `P` holds of a curried function's result on every operand list (`FnAll`), it holds of
+its result on the values of `vs`, each bound at its tag (`Exec.applyFn`). -/
+theorem FnAll.applyFn {M : RunModel} {R : Type} {P : R → Prop} {env : Array (Dyn M.interp)} :
+    ∀ {ts : List Ty} {f : Fn M.interp R ts} {vs : List Nat} (h : Typed env vs ts),
+      FnAll P ts f → P (Exec.applyFn env ts f vs h)
+  | [], _, [], _, hf => hf
+  | _ :: _ :: _, _, _ :: _ :: _, h, hf => FnAll.applyFn h.2.2 (hf _ _)
+  | [_], _, [_], _, hf => hf _
+  | [_], _, _ :: _ :: _, h, _ => h.2.elim
+  | _ :: _ :: _, _, [_], h, _ => h.2.elim
+  | [], _, _ :: _, h, _ => h.elim
+  | _ :: _, _, [], h, _ => h.elim
+
 /-- `VarAll` is kept by a weaker property. -/
 theorem VarAll.imp {I : Ty → Type} {X : Type} {P P' : X → Prop} (h : ∀ x, P x → P' x) :
     ∀ {v : Option Ty} {f : VarFn I v X}, VarAll P v f → VarAll P' v f

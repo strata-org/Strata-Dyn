@@ -6,6 +6,7 @@
 module
 public import StrataDynTest.Lower.Residuals
 import StrataDyn.Env.WF
+import StrataDyn.LowerProps
 -- The reader, the pass and the engine run as compiled code below.
 meta import StrataDynTest.Lower.Residuals
 meta import StrataDyn.Env.WF
@@ -496,6 +497,104 @@ info: .gcd.gcd:.inv#0:2: a loop invariant's region applies .res.intNe, whose low
 #eval twins (lowered (withOp Res.intNe.name intNeWriting) notOneAtHead) (lowered table notOneAtHead)
   (· == .invariantWrites Res.intNe.name)
 
+/-! ## Claims
+
+A module with a claim, a verification instruction, anywhere: a claim in a block that the
+lowering drops would be lost, and the conversion to Core gives claims no form, so `lower` refuses
+every one, before it lowers anything.  Each refused module's twin is the same module without the
+claim, which lowers. -/
+
+/-- A function that makes a cell, stores `b` into it and returns `a mod b`, with
+`base.declareCell` of the cell in the error continuation of the `res.intModMayRaise`, or not. -/
+private def claimInHandler (claim : Bool) : String := s!"module handler \{
+  func @f(%a.0 : res.Value, %b.0 : res.Value) -> base.Except(res.Value, res.Value) \{
+    entry.0(%a.0 : res.Value, %b.0 : res.Value):
+      %c.0 : base.Ref(res.Value) = base.refNew[res.Value](%a.0)
+      %s.0 : base.Unit = base.refSet[res.Value](%c.0, %b.0)
+      %r.0 : res.Value = res.intModMayRaise(%a.0, %b.0) ^propagate.0()
+      %ok.0 : base.Except(res.Value, res.Value) = base.ok[res.Value, res.Value](%r.0)
+      ret(%ok.0)
+    propagate.0(%exc.0 : res.Value):{if claim then "
+      %d.0 : base.Unit = base.declareCell[res.Value](%c.0, \"nonzero\")" else ""}
+      %err.0 : base.Except(res.Value, res.Value) = base.error[res.Value, res.Value](%exc.0)
+      ret(%err.0)
+  }
+}"
+
+/-- `res.intModMayRaise`'s fragment that always takes its normal exit, with its first operand:
+the lowering then drops the error continuation. -/
+private def intModEcho : Except Fragment.Error (Fragment.Shaped C) :=
+  Fragment.buildRaw #[CoreRes.Value, CoreRes.Value] 2 fun ps ls =>
+    Build.Raw.jump (Build.Raw.goto ls[0]! #[ps[0]!])
+
+/-- An extern whose `requires` clause declares its parameter, or not. -/
+private def claimInRequires (claim : Bool) : String := s!"module pre \{
+  extern func @f(%x.0 : res.Value) -> res.Value
+    requires \{
+      pre.0():{if claim then "
+        %d.0 : base.Unit = base.declareValue[res.Value](%x.0, \"int\")" else ""}
+        ret(true)
+    }
+}"
+
+/-- `gcd` with a claim on `a` inside the region of a loop invariant at its head. -/
+private def claimInInvariant : String :=
+  notOneAtHead.replace "          %one.0 : res.Value = res.intLit(1)\n"
+    "          %d.0 : base.Unit = base.declareValue[res.Value](%a.1, \"int\")
+          %one.0 : res.Value = res.intLit(1)\n"
+
+/-- `gcd` with a claim on `a` at its head, which every run reaches. -/
+private def claimReached : String :=
+  gcd.replace "    head.0(%a.1 : res.Value, %b.1 : res.Value):\n"
+    "    head.0(%a.1 : res.Value, %b.1 : res.Value):
+      %d.0 : base.Unit = base.declareValue[res.Value](%a.1, \"int\")\n"
+
+/--
+info: .f:.propagate#0:1: .base.declareCell is a claim, which the lowering does not carry
+.f:.pre#0:1: .base.declareValue is a claim, which the lowering does not carry
+.gcd.gcd:.inv#0:1: .base.declareValue is a claim, which the lowering does not carry
+.gcd.gcd:.head#0:1: .base.declareValue is a claim, which the lowering does not carry
+-/
+#guard_msgs in
+#eval do
+  let echo := withOp Res.intModMayRaise.name intModEcho
+  twins (lowered echo (claimInHandler true)) (lowered echo (claimInHandler false))
+    (· == Lower.Reason.claim Base.declareCell.name)
+  twins (lowered table (claimInRequires true)) (lowered table (claimInRequires false))
+    (· == Lower.Reason.claim Base.declareValue.name)
+  twins (lowered table claimInInvariant) (lowered table notOneAtHead)
+    (· == Lower.Reason.claim Base.declareValue.name)
+  twins (lowered table claimReached) (lowered table gcd) (· == Lower.Reason.claim Base.declareValue.name)
+
+-- The handler's twin lowers without its error continuation: the claim in it is one that the
+-- lowering would drop.
+/-- info: [.entry#0] -/
+#guard_msgs in
+#eval show IO Unit from do
+  match ← lowered (withOp Res.intModMayRaise.name intModEcho) (claimInHandler false) with
+  | .ok s => IO.println (s.module.raw.funcs.toList.flatMap fun fn =>
+      fn.blocks.toList.map fun b => b.label.name.escaped)
+  | .error e => IO.println e
+
+-- Which instructions are claims (`Instruction.isClaim`) and whole-run claims
+-- (`Instruction.isWholeRunClaim`): `base.declareCell` is both, `base.declareValue` only a claim,
+-- every other instruction neither.
+/--
+info: [(false, false), (false, false), (false, false), (false, false), (false, false), (true, true), (false, false)]
+[(false, false), (true, false), (false, false)]
+-/
+#guard_msgs in
+#eval show IO Unit from do
+  for t in [claimInHandler true, claimInRequires true] do
+    match ← Module.read Res.env t "t.dyn" with
+    | .error e => IO.println s!"does not read: {e}"
+    | .ok m => IO.println (m.raw.funcs.toList.flatMap fun fn => fn.allBlocks.flatMap fun b =>
+        b.instrs.toList.map fun i => (i.isClaim, i.isWholeRunClaim))
+
+/-- info: 'Strata.Dyn.lower_noClaim' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms lower_noClaim
+
 /-! A clause's fragment that writes is refused where it is placed, even where the lowering then
 drops it as unreached, after a `base.old` whose region never returns; its twin, the fragment that
 writes nothing, converts. -/
@@ -593,6 +692,19 @@ approximate reading: true
   match ← lowered { table with atCall := reading } (withOld true) with
   | .ok s => IO.println s!"approximate reading: {s.approximate}"
   | .error e => IO.println e
+
+/-- `withOld true` with a claim inside the region of its `base.old`, the one region that `lower`
+inlines. -/
+private def claimInOld : String :=
+  (withOld true).replace "          old.0():\n"
+    "          old.0():
+            %d.0 : base.Unit = base.declareValue[base.Int](%x.0, \"int\")\n"
+
+-- A claim in a `base.old`'s region is refused, as every claim is (## Claims).
+/-- info: .f:.old#0:1: .base.declareValue is a claim, which the lowering does not carry -/
+#guard_msgs in
+#eval twins (lowered table claimInOld) (lowered table (withOld true))
+  (· == Lower.Reason.claim Base.declareValue.name)
 
 /-- A mark of the state at the call in two blocks, the second jumping to its exit with the unit. -/
 private def twoBlockMark : Except Fragment.Error (Fragment.Shaped C) :=

@@ -28,7 +28,9 @@ It registers:
 * rules for the contracts' instructions: `base.old` and `base.cellLoc` stop with `Fault.gap`,
   `base.old` because a run does not keep the state at the call, and `base.cellLoc` because frames
   have no meaning at run time; `base.loopInvariant` does nothing, since a run does not check
-  contracts, and never runs its region.
+  contracts, and never runs its region;
+* rules for the verification instructions `base.declareCell` and `base.declareValue`, which do
+  nothing: a claim has no run-time effect.
 
 The rest of the base needs no rule.  The engine interprets `base.Ref` and `base.Fn`; the
 machine implements `base.refNew`, `refGet`, `refSet` and `callCode`; and the constructors and
@@ -79,6 +81,14 @@ variable {ε : Eff} {E : Type}
 @[dyn_sem Base.cellLoc] def cellLoc {σ : Type} [Store σ] {a : Type} (_cell : Ref σ a) :
     Sem ε E NoLoc :=
   semanticGap "base.cellLoc: frames have no meaning at run time"
+
+@[dyn_sem Base.declareCell] def declareCell {σ : Type} [Store σ] {a : Type} (_cell : Ref σ a)
+    (_claim : String) : Sem ε E Unit :=
+  pure ()
+
+@[dyn_sem Base.declareValue] def declareValue {a : Type} (_value : a) (_claim : String) :
+    Sem ε E Unit :=
+  pure ()
 
 end
 

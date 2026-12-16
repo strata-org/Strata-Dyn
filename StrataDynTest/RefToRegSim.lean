@@ -23,7 +23,10 @@ reaches it: a script of choices leads it there along a shortest path, and it goe
 Values are symbols.  Every kept operation other than the cell operations gives its result a
 fresh symbol, the same in both runs, and the two runs must pass it the same operands.  The
 original run also performs the removed reads and writes of the promoted cells, on its own heap;
-the promoted run doesn't.  At
+the promoted run doesn't.  After each removed write of a declared cell, the promoted run must
+have, for each claim text of the cell's `declareCell`s, in the order of the first `declareCell`
+of each text, a copy of the claim and a `declareValue` of the written value.  The simulator finds
+the declarations and the claims by its own scan.  At
 each operation with successors, a random choice takes an edge or goes on; the values an
 operation supplies to its successor (its payload) are fresh symbols.  An operation with regions
 runs 0 to 3 times a region it picks at random each time, from a copy of the frame.  A cell
@@ -82,6 +85,14 @@ structure St where
   /-- Choices to make, in order, before choosing at random: each is used when the run reaches
   its site. -/
   script : List Choice := []
+  /-- The claim texts of each promoted cell's `declareCell`s, each once, in the order of its first
+  `declareCell`, found by the simulator's own scan: each removed write of the cell must be
+  followed, in the promoted run, by a copy of each claim and a `declareValue` of the written
+  value. -/
+  claims : HashMap ValId (Array String) := {}
+  /-- The claim constants that the rewrite removes, found by the simulator's own scan: the
+  original runs them on its own, as nothing. -/
+  removed : Std.HashSet ValId := {}
 
 /-- The simulation's monad: it stops with the first difference. -/
 abbrev M := StateT St (Except String)
@@ -186,6 +197,25 @@ def enter (e : Env2) (bO bP : Block env α) (kO kP : Target.Raw) (what : String)
   let eP := (bP.params.toList.zip (argsP ++ payload)).foldl (fun m (p, v) => m.insert p.id v) e.2
   return (eO, eP)
 
+/-- The promoted run's declarations after a removed write of `x`: for each claim of `texts`, in
+order, a string constant of it and a `declareValue` of `x` with that constant.  The rest of the
+promoted instructions, and the promoted frame with the new values bound. -/
+def takeClaims : List String → Val → List (Instruction env α) → HashMap ValId Val →
+    M (List (Instruction env α) × HashMap ValId Val)
+  | [], _, is, e => pure (is, e)
+  | t :: ts, x, .const _ cd (.str t') :: .apply _ dd r _ args _ _ :: is, e => do
+    unless t == t' do throw s!"a removed write's claim \"{t}\" is copied as \"{t'}\""
+    unless r.name == (Base.declareValue.ref (e := env)).name do
+      throw s!"a removed write's claim is followed by {ToDDM.nameText r.name}"
+    let [v, c] := args.toList | throw "a declareValue without two operands"
+    unless c == cd.id do throw "a declareValue that doesn't use its claim's copy"
+    let y ← look e v "a declareValue"
+    unless x == y do throw s!"a declareValue of {y}, but the removed write stores {x}"
+    let s ← fresh
+    let d ← fresh
+    takeClaims ts x is ((e.insert cd.id s).insert dd.id d)
+  | t :: _, _, _, _ => throw s!"a removed write of a declared cell without its claim \"{t}\""
+
 /-- How a body's run ended: it left by its exit with these values, or ran out of fuel. -/
 inductive Exit where
   | value (o p : Val)
@@ -268,6 +298,8 @@ def runInstrs (P : Plan env) (bsO bsP : List (Block env α)) :
   | _ + 1, [], [], e => pure (.inr (some e))
   | n + 1, iO :: isO, isP, e => do
     unless ← tick do return .inr none
+    if (← get).removed.contains iO.result.id && (match iO with | .const .. => true | _ => false)
+    then runInstrs P bsO bsP n isO isP e else
     if P.drops iO then
       match cellOp? iO with
       | some (.get r c) =>
@@ -280,8 +312,10 @@ def runInstrs (P : Plan env) (bsO bsP : List (Block env α)) :
           | throw "a removed write to a value that is not a cell"
         let x ← look e.1 v "a removed write"
         modify fun s => { s with heapO := s.heapO.setIfInBounds l x }
-        runInstrs P bsO bsP n isO isP e
-      | _ => throw "a removed instruction that is no read or write"
+        let (isP, eP) ← takeClaims ((← get).claims.getD c #[]).toList x isP e.2
+        runInstrs P bsO bsP n isO isP (e.1, eP)
+      | some (.declare _ _ _) => runInstrs P bsO bsP n isO isP e
+      | _ => throw "a removed instruction that is no read, write or declaration"
     else
     match isP with
     | [] => throw s!"the promoted block ends before {opName iO}"
@@ -316,6 +350,11 @@ def runInstrs (P : Plan env) (bsO bsP : List (Block env α)) :
             let x := vs.getD 1 (.sym 0)
             modify fun s => { s with heapO := s.heapO.setIfInBounds l x,
                                      heapP := s.heapP.setIfInBounds l x }
+          let x ← fresh
+          pure (e.1.insert iO.result.id x, e.2.insert iP.result.id x)
+        | some (.declare _ _ _) =>
+          -- A declaration of a cell that stays: no run-time effect, and the cell doesn't
+          -- escape.
           let x ← fresh
           pure (e.1.insert iO.result.id x, e.2.insert iP.result.id x)
         | none => do
@@ -398,6 +437,36 @@ def onePath (P : Plan env) (fn fn' : Func env α) (steps errRate : Nat) (script 
 (`coveringScripts`); the first difference, or `none`.  `P` says which instructions of `fn` are
 removed in `fn'`. -/
 def sameRuns (P : Plan env) (fn fn' : Func env α) (seed paths steps : Nat) : Option String :=
+  -- The expected claims and the removed claim constants, from the simulator's own scan: each
+  -- `base.declareCell` of a promoted cell, in the order of `Block.withNestedList`, with the text
+  -- of its string constant, and only the first of each text of a cell; and each such constant
+  -- that nothing else uses.
+  let instrs := (Block.withNestedList fn.blocks.toList).flatMap (·.instrs.toList)
+  let terms := (Block.withNestedList fn.blocks.toList).map (·.term)
+  let strs : HashMap ValId String := instrs.foldl (init := {}) fun m i =>
+    match i with
+    | .const _ d (.str t) => m.insert d.id t
+    | _ => m
+  let isDecl (i : Instruction env α) : Option (ValId × ValId) :=
+    if opName i == "base.declareCell" then
+      match i.args.toList with
+      | [c, t] => if P.promoted.contains c then some (c, t) else none
+      | _ => none
+    else none
+  let allClaims : HashMap ValId (Array String) := instrs.foldl (init := {}) fun m i =>
+    match isDecl i with
+    | some (c, t) => m.insert c ((m.getD c #[]).push (strs.getD t ""))
+    | none => m
+  let claims := allClaims.map fun _ ts => ts.toList.eraseDups.toArray
+  let otherUses : Std.HashSet ValId :=
+    ((instrs.filter (isDecl · |>.isNone)).flatMap (fun i =>
+        i.args.toList ++ i.succs.toList.flatMap (·.args.toList)) ++
+      terms.flatMap (fun t => t.args.toList ++ t.succs.toList.flatMap (·.args.toList))).foldl
+      (·.insert ·) {}
+  let removed : Std.HashSet ValId := instrs.foldl (init := {}) fun m i =>
+    match isDecl i with
+    | some (_, t) => if otherUses.contains t then m else m.insert t
+    | none => m
   let go : M Unit := do
     for k in [0:paths] do
       -- One path in three takes an operation's edges a third of the time, the others one time
@@ -406,7 +475,7 @@ def sameRuns (P : Plan env) (fn fn' : Func env α) (seed paths steps : Nat) : Op
     -- A covering path takes no edge but those of its script, as far as it goes.
     for script in coveringScripts fn do
       onePath P fn fn' steps 1000000 script
-  match go.run { seed, fuel := steps } with
+  match go.run { seed, fuel := steps, claims, removed } with
   | .ok _ => none
   | .error e => some e
 

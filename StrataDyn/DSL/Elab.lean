@@ -1215,6 +1215,7 @@ def emitCommands (cx : EmitCtx) (stages : Array Stage) (abbrevs : Array (AbbrevD
                  variadic := $variadic, returnType := $(← retTerm tyK d.ret),
                  regions := #[$regs,*], succs := #[$succs,*],
                  effect := $(effectTerm d.d.effect),
+                 verification := $(quote d.d.verification), whenRun := $(quote d.d.whenRun),
                  distinct := by exact $(cx.own distinct) })))
         pairs := pairs.push (← `(($(nameId d.d.c.envName), $(cx.own sig0.getId))))
       let ns : Array Term := ds.map fun d => nameId d.d.c.envName
@@ -1461,7 +1462,8 @@ def emitCommands (cx : EmitCtx) (stages : Array Stage) (abbrevs : Array (AbbrevD
                 (congrArg (fun a => List.map _ (Array.toList a))
                   Strata.Dyn.Env.regions_ctorSig)
                 (congrArg (fun a => List.map _ (Array.toList a))
-                  Strata.Dyn.Env.succs_ctorSig) Strata.Dyn.Env.effect_ctorSig)))
+                  Strata.Dyn.Env.succs_ctorSig) Strata.Dyn.Env.effect_ctorSig
+                Strata.Dyn.Env.verification_ctorSig Strata.Dyn.Env.whenRun_ctorSig)))
         cs := cs.push (← defCmd (docOr c.d.c.doc? s!"The constructor `{en}` of \
             `{showName d.c.envName}`.") vis? false (mkIdent (c.d.c.lean ++ `ref)) #[]
           (← `(Strata.Dyn.InsnRef e $(cx.own sigId.getId)))
@@ -1511,7 +1513,8 @@ def emitCommands (cx : EmitCtx) (stages : Array Stage) (abbrevs : Array (AbbrevD
               (congrArg (Option.map _) Strata.Dyn.Env.variadic_caseSig)
               (congrArg (Option.map _) Strata.Dyn.Env.returnType_caseSig)
               (congrArg (fun a => List.map _ (Array.toList a))
-                Strata.Dyn.Env.regions_caseSig) $hsuccs Strata.Dyn.Env.effect_caseSig)))
+                Strata.Dyn.Env.regions_caseSig) $hsuccs Strata.Dyn.Env.effect_caseSig
+              Strata.Dyn.Env.verification_caseSig Strata.Dyn.Env.whenRun_caseSig)))
       cs := cs.push (← defCmd (docOr d.d.c.doc? s!"Eliminate a `{showName md.c.envName}`: one \
           successor per constructor, in declaration order, each receiving its constructor's \
           fields.") vis? false (mkIdent (d.d.c.lean ++ `ref)) #[]
@@ -1555,6 +1558,7 @@ def emitCommands (cx : EmitCtx) (stages : Array Stage) (abbrevs : Array (AbbrevD
         (← `({ ann := (), typeParams := #[$tps,*], argTypes := #[$args,*],
                variadic := $variadic, returnType := $(← retTerm ty d.ret), regions := #[$regs,*],
                succs := #[$succs,*], effect := $(effectTerm d.d.effect),
+               verification := $(quote d.d.verification), whenRun := $(quote d.d.whenRun),
                distinct := by exact $(cx.own distinct) })))
       -- `Internal.o.ref_eq`: `sig₀`, carried twice, has the same raw data as `o.sig`, node by
       -- node.
@@ -1597,7 +1601,7 @@ def emitCommands (cx : EmitCtx) (stages : Array Stage) (abbrevs : Array (AbbrevD
                 $(cx.own (`Internal ++ d.d.c.lean ++ `sig₀))) = $(cx.own sigId.getId)))
         (← `(Eq.trans (Strata.Dyn.InsnSig.carry_carry _ _ _)
               (Strata.Dyn.InsnSig.carry_eq_of_toRaw _ rfl rfl $(bothRaw a₀ a₁)
-                $(bothRaw v₀ v₁) $(bothRaw r₀ r₁) $(bothRaw g₀ g₁) $(bothRaw s₀ s₁) rfl))))
+                $(bothRaw v₀ v₁) $(bothRaw r₀ r₁) $(bothRaw g₀ g₁) $(bothRaw s₀ s₁) rfl rfl rfl))))
       cs := cs.push (← defCmd (docOr d.d.c.doc? s!"The instruction `{en}`.") vis? false
         (mkIdent (d.d.c.lean ++ `ref)) #[] (← `(Strata.Dyn.InsnRef e $(cx.own sigId.getId)))
         (← `(Strata.Dyn.InsnRef.cast $(cx.own refEq)

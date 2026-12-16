@@ -3031,12 +3031,24 @@ public structure InsnSig (env : Env α) where
   succs : Array (Param (Array (TypeArg env (Param.kinds typeParams)))) := #[]
   /-- What the operation itself may do, its regions aside: `writes` unless it says otherwise. -/
   effect : Effect := .writes
+  /-- Whether it is a verification instruction: one with no run-time effect, which states a
+  claim for verification. -/
+  verification : Bool := false
+  /-- Whether the claim of a verification instruction is a when-run claim, made only on the runs
+  that reach it; otherwise it is a whole-run claim (`docs/Dyn.md` §1). -/
+  whenRun : Bool := false
   -- Written out, not via `InsnDecl.Raw.paramNames`, so the default `decide` reduces.
   /-- No name is bound twice among the type parameters, arguments, variadic, regions and
   successors. -/
   distinct : (typeParams.toList.map (·.name) ++ argTypes.toList.map (·.name) ++
     (variadic.map (·.name)).toList ++ regions.toList.map (·.name) ++
     succs.toList.map (·.name)).Nodup := by decide
+  /-- A verification instruction is `pure`, falls through and has no successors and no regions,
+  and only a verification instruction is marked `whenRun` (`InsnDecl.Raw.verificationOk`). -/
+  verificationOk : ((!verification ||
+    (effect == .pure && returnType.isSome && succs.isEmpty && regions.isEmpty)) &&
+    (!whenRun || verification)) = true := by
+    simp
 
 namespace InsnSig
 
@@ -3067,13 +3079,16 @@ def decl {env : Env α} (s : InsnSig env) (name : Name) (kind : InsnKind := .dec
   regions := s.regions.map (fun p => ⟨p.name, p.type.raw⟩)
   succs := s.succs.map (fun p => ⟨p.name, p.type.map (·.expr)⟩)
   effect := s.effect
+  verification := s.verification
+  whenRun := s.whenRun
   kind := kind
 
 /-- The erased declaration is well formed in `env`. -/
 theorem wf {env : Env α} (s : InsnSig env) (name : Name) (kind : InsnKind := .decl) :
     InsnDecl.Raw.WF (env.RefBefore env.size) (s.decl name kind) := by
-  obtain ⟨ann, typeParams, argTypes, variadic, returnType, regions, succs, effect, distinct⟩ := s
-  refine InsnDecl.Raw.wf_mk ?_ ?_ ?_ ?_ ?_ ?_
+  obtain ⟨ann, typeParams, argTypes, variadic, returnType, regions, succs, effect, verification,
+    whenRun, distinct, verificationOk⟩ := s
+  refine InsnDecl.Raw.wf_mk ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro p hp
     simp only [decl, Array.mem_map] at hp
     obtain ⟨q, -, rfl⟩ := hp
@@ -3097,6 +3112,7 @@ theorem wf {env : Env α} (s : InsnSig env) (name : Name) (kind : InsnKind := .d
     obtain ⟨u, -, rfl⟩ := ht
     exact u.wfRel
   · simpa [decl, InsnDecl.Raw.paramNames, Function.comp_def] using distinct
+  · simpa [decl, InsnDecl.Raw.verificationOk] using verificationOk
 
 /-- The checked form of a well-formed raw declaration. -/
 def ofWF {env : Env α} (d : InsnDecl.Raw α)
@@ -3116,10 +3132,14 @@ def ofWF {env : Env α} (d : InsnDecl.Raw α)
     ⟨s.val.name, s.val.type.attach.map fun t =>
       .ofWF t.val (InsnDecl.Raw.wf_succs h s.val s.property t.val t.property)⟩
   effect := d.effect
+  verification := d.verification
+  whenRun := d.whenRun
   distinct := by
     simpa [InsnDecl.Raw.paramNames, Function.comp_def, Array.map_attach_eq_pmap,
       List.map_pmap, List.pmap_eq_map]
       using InsnDecl.Raw.wf_paramNames h
+  verificationOk := by
+    simpa [InsnDecl.Raw.verificationOk] using InsnDecl.Raw.wf_verificationOk h
 
 /-- Erasing `ofWF` gives back the declaration. -/
 theorem decl_ofWF {env : Env α} (d : InsnDecl.Raw α)
@@ -3146,10 +3166,10 @@ theorem kind_decl {env : Env α} (i : InsnSig env) (name : Name)
 /-- A signature is determined by the declaration it erases to. -/
 theorem eq_of_decl_eq {env : Env α} {s₁ s₂ : InsnSig env} {n : Name} {k : InsnKind}
     (h : s₁.decl n k = s₂.decl n k) : s₁ = s₂ := by
-  obtain ⟨ann₁, tp₁, args₁, var₁, ret₁, reg₁, succ₁, eff₁, d₁⟩ := s₁
-  obtain ⟨ann₂, tp₂, args₂, var₂, ret₂, reg₂, succ₂, eff₂, d₂⟩ := s₂
+  obtain ⟨ann₁, tp₁, args₁, var₁, ret₁, reg₁, succ₁, eff₁, ver₁, w₁, d₁, v₁⟩ := s₁
+  obtain ⟨ann₂, tp₂, args₂, var₂, ret₂, reg₂, succ₂, eff₂, ver₂, w₂, d₂, v₂⟩ := s₂
   simp only [decl, InsnDecl.Raw.mk.injEq] at h
-  obtain ⟨rfl, -, rfl, hargs, hvar, hret, hreg, hsucc, rfl, -⟩ := h
+  obtain ⟨rfl, -, rfl, hargs, hvar, hret, hreg, hsucc, rfl, rfl, rfl, -⟩ := h
   have hp : ∀ {n : Array Kind} {a b : Param (TypeExpr env n)}, a.name = b.name →
       a.type.expr = b.type.expr → a = b := by
     intro n a b h1 h2
@@ -3209,7 +3229,8 @@ theorem eq_of_decl_eq {env : Env α} {s₁ s₂ : InsnSig env} {n : Name} {k : I
 /-- Two signatures, in any two environments, declare the same instruction up to its annotation
 and kind when everything else they declare stands for the same raw data: the same type
 parameters, argument and variadic names and types, return type (or its absence), regions and
-successors, and the same effect.  The conclusion is `InsnDecl.Raw.RefinedBy`'s `erase_eq`, so
+successors, and the same effect and verification mark.  The conclusion is
+`InsnDecl.Raw.RefinedBy`'s `erase_eq`, so
 this is how a refinement's instruction is compared with the original's. -/
 theorem erase_decl_eq_of_toRaw {e₁ e₂ : Env α} {s₁ : InsnSig e₁} {s₂ : InsnSig e₂}
     (name : Name) (k₁ k₂ : InsnKind) (htp : s₁.typeParams = s₂.typeParams)
@@ -3224,7 +3245,8 @@ theorem erase_decl_eq_of_toRaw {e₁ e₂ : Env α} {s₁ : InsnSig e₁} {s₂ 
         p.type.params.map (fun q => (q.name, q.type.toRaw)), p.type.returnType.toRaw)))
     (hsuccs : s₁.succs.map (fun p => (p.name, p.type.map (·.toRaw))) =
       s₂.succs.map (fun p => (p.name, p.type.map (·.toRaw))))
-    (heff : s₁.effect = s₂.effect) :
+    (heff : s₁.effect = s₂.effect) (hver : s₁.verification = s₂.verification)
+    (hwhen : s₁.whenRun = s₂.whenRun) :
     (s₂.decl name k₂).erase =
       { (s₁.decl name k₁).erase with kind := (s₂.decl name k₂).kind } := by
   simp only [TypeExpr.toRaw_eq_expr, TypeArg.toRaw_eq_expr] at hargs hvar hret hregions hsuccs
@@ -3246,13 +3268,15 @@ theorem erase_decl_eq_of_toRaw {e₁ e₂ : Env α} {s₁ : InsnSig e₁} {s₂ 
     congrArg (Array.map (fun x => (⟨x.1, x.2⟩ : Param (Array TypeExpr.Raw)))) hsuccs
   simp only [Array.map_map, Option.map_map, Function.comp_def] at hargs₁ hvar₁ hregions₁ hsuccs₁
   simp only [decl, InsnDecl.Raw.erase, InsnDecl.Raw.mk.injEq, and_true, true_and]
-  refine ⟨htp.symm, hargs₁.symm, hvar₁.symm, hret.symm, ?_, hsuccs₁.symm, heff.symm⟩
+  refine ⟨htp.symm, hargs₁.symm, hvar₁.symm, hret.symm, ?_, hsuccs₁.symm, heff.symm, hver.symm,
+    hwhen.symm⟩
   rw [hraw, hraw]
   exact hregions₁.symm
 
 /-- Two signatures are equal when everything they declare stands for the same raw data: the
 same annotation, type parameters, argument and variadic names and types, return type (or
-its absence), regions and successors, and the same effect.  `simp` proves these for a
+its absence), regions and successors, and the same effect and verification mark.  `simp`
+proves these for a
 signature written differently, such as one `addData` derives. -/
 public theorem ext_toRaw {env : Env α} {s₁ s₂ : InsnSig env} (hann : s₁.ann = s₂.ann)
     (htp : s₁.typeParams = s₂.typeParams)
@@ -3267,7 +3291,8 @@ public theorem ext_toRaw {env : Env α} {s₁ s₂ : InsnSig env} (hann : s₁.a
         p.type.params.map (fun q => (q.name, q.type.toRaw)), p.type.returnType.toRaw)))
     (hsuccs : s₁.succs.map (fun p => (p.name, p.type.map (·.toRaw))) =
       s₂.succs.map (fun p => (p.name, p.type.map (·.toRaw))))
-    (heff : s₁.effect = s₂.effect) : s₁ = s₂ := by
+    (heff : s₁.effect = s₂.effect) (hver : s₁.verification = s₂.verification)
+    (hwhen : s₁.whenRun = s₂.whenRun) : s₁ = s₂ := by
   simp only [TypeExpr.toRaw_eq_expr, TypeArg.toRaw_eq_expr] at hargs hvar hret hregions hsuccs
   apply eq_of_decl_eq (n := .base) (k := .decl)
   -- each field of the erasure is the corresponding hypothesis, re-paired
@@ -3288,7 +3313,7 @@ public theorem ext_toRaw {env : Env α} {s₁ s₂ : InsnSig env} (hann : s₁.a
     congrArg (Array.map (fun x => (⟨x.1, x.2⟩ : Param (Array TypeExpr.Raw)))) hsuccs
   simp only [Array.map_map, Option.map_map, Function.comp_def] at hargs' hvar' hregions' hsuccs'
   simp only [decl, InsnDecl.Raw.mk.injEq, and_true, true_and]
-  refine ⟨hann, htp, hargs', hvar', hret, ?_, hsuccs', heff⟩
+  refine ⟨hann, htp, hargs', hvar', hret, ?_, hsuccs', heff, hver, hwhen⟩
   rw [hraw, hraw]
   exact hregions'
 
@@ -3408,15 +3433,22 @@ public theorem EqUpToAnn.of_toRaw {σ₁ : InsnSig s} {σ₂ : InsnSig t}
         p.type.params.map (fun q => (q.name, q.type.toRaw)), p.type.returnType.toRaw)))
     (hsuccs : σ₁.succs.map (fun p => (p.name, p.type.map (·.toRaw))) =
       σ₂.succs.map (fun p => (p.name, p.type.map (·.toRaw))))
-    (heff : σ₁.effect = σ₂.effect) :
+    (heff : σ₁.effect = σ₂.effect) (hver : σ₁.verification = σ₂.verification)
+    (hwhen : σ₁.whenRun = σ₂.whenRun) :
     σ₁.EqUpToAnn σ₂ := by
   unfold EqUpToAnn
-  exact erase_decl_eq_of_toRaw .base .decl .decl htp hargs hvar hret hregions hsuccs heff
+  exact erase_decl_eq_of_toRaw .base .decl .decl htp hargs hvar hret hregions hsuccs heff hver
+    hwhen
 
 /-- Signatures equal up to annotation have the same effect. -/
 public theorem EqUpToAnn.effect_eq {σ₁ : InsnSig s} {σ₂ : InsnSig t} (h : σ₁.EqUpToAnn σ₂) :
     σ₁.effect = σ₂.effect :=
   (congrArg InsnDecl.Raw.effect h).symm
+
+/-- Signatures equal up to annotation have the same verification mark. -/
+public theorem EqUpToAnn.verification_eq {σ₁ : InsnSig s} {σ₂ : InsnSig t}
+    (h : σ₁.EqUpToAnn σ₂) : σ₁.verification = σ₂.verification :=
+  (congrArg InsnDecl.Raw.verification h).symm
 
 /-- Signatures equal up to annotation declare, under one name, the same instruction up to its
 annotation and kind. -/
@@ -3788,7 +3820,10 @@ namespace InsnSig
   regions := i.regions.map (fun p => ⟨p.name, p.type.carry h⟩)
   succs := i.succs.map (fun p => ⟨p.name, p.type.map (·.carry h)⟩)
   effect := i.effect
+  verification := i.verification
+  whenRun := i.whenRun
   distinct := by simpa [Function.comp_def] using i.distinct
+  verificationOk := by simpa using i.verificationOk
 
 /-- Reinterpret in an extension. -/
 public abbrev ofSubset {s t : Env α} (h : s ⊆ t) (i : InsnSig s) : InsnSig t :=
@@ -3826,7 +3861,7 @@ private theorem toArray_map_toList {β γ : Type _} (f : β → γ) (a : Array �
   simp
 
 /-- A signature carried into `t` is `τ` when everything it declares stands for the same raw
-data, and its effect is `τ`'s.  The data is compared over lists, which reduce on a literal
+data, and its effect and verification mark are `τ`'s.  The data is compared over lists, which reduce on a literal
 signature, so each hypothesis is proved node by node, as the DSL does. -/
 public theorem carry_eq_of_toRaw {s t : Env α} (h : s.KeepsTypes t) {σ : InsnSig s}
     {τ : InsnSig t} (hann : σ.ann = τ.ann) (htp : σ.typeParams.toList = τ.typeParams.toList)
@@ -3841,7 +3876,8 @@ public theorem carry_eq_of_toRaw {s t : Env α} (h : s.KeepsTypes t) {σ : InsnS
         p.type.params.toList.map (fun q => (q.name, q.type.toRaw)), p.type.returnType.toRaw)))
     (hsuccs : σ.succs.toList.map (fun p => (p.name, p.type.toList.map (·.toRaw))) =
       τ.succs.toList.map (fun p => (p.name, p.type.toList.map (·.toRaw))))
-    (heff : σ.effect = τ.effect) :
+    (heff : σ.effect = τ.effect) (hver : σ.verification = τ.verification)
+    (hwhen : σ.whenRun = τ.whenRun) :
     σ.carry h = τ := by
   apply ext_toRaw
   · exact hann
@@ -3858,6 +3894,8 @@ public theorem carry_eq_of_toRaw {s t : Env α} (h : s.KeepsTypes t) {σ : InsnS
     apply Array.toList_inj.mp
     simpa [carry, Function.comp_def, toArray_map_toList] using h₁
   · exact heff
+  · exact hver
+  · exact hwhen
 
 end InsnSig
 
@@ -4682,6 +4720,16 @@ effect `pure`: a constructor reads no mutable state. -/
     (ctorSig (cfresh := cfresh) (adm := adm) i j hi hj).effect = .pure := by
   simp [ctorSig, InsnSig.ofWF, ctorInsnDecl, DataGroup.ctorDecl]
 
+/-- A constructor is not a verification instruction. -/
+@[simp] public theorem verification_ctorSig :
+    (ctorSig (cfresh := cfresh) (adm := adm) i j hi hj).verification = false := by
+  simp [ctorSig, InsnSig.ofWF, ctorInsnDecl, DataGroup.ctorDecl]
+
+/-- A constructor is not marked `whenRun`. -/
+@[simp] public theorem whenRun_ctorSig :
+    (ctorSig (cfresh := cfresh) (adm := adm) i j hi hj).whenRun = false := by
+  simp [ctorSig, InsnSig.ofWF, ctorInsnDecl, DataGroup.ctorDecl]
+
 /-- `addData` declares constructor `j` of member `i` as the instruction with the signature it
 derives, marked as that constructor. -/
 theorem insnOf?_addData_ctor (i j : Nat) (hi : i < ctors.size := by decide)
@@ -4904,6 +4952,16 @@ public theorem succs_toList_caseSig :
 effect `pure`: eliminating a value reads no mutable state. -/
 @[simp] public theorem effect_caseSig :
     (caseSig (cfresh := cfresh) (adm := adm) i hi).effect = .pure := by
+  simp [caseSig, InsnSig.ofWF, caseInsnDecl, DataGroup.caseDecl]
+
+/-- A case instruction is not a verification instruction. -/
+@[simp] public theorem verification_caseSig :
+    (caseSig (cfresh := cfresh) (adm := adm) i hi).verification = false := by
+  simp [caseSig, InsnSig.ofWF, caseInsnDecl, DataGroup.caseDecl]
+
+/-- A case instruction is not marked `whenRun`. -/
+@[simp] public theorem whenRun_caseSig :
+    (caseSig (cfresh := cfresh) (adm := adm) i hi).whenRun = false := by
   simp [caseSig, InsnSig.ofWF, caseInsnDecl, DataGroup.caseDecl]
 
 /-- `addData` declares member `i`'s case instruction as the instruction with the signature it

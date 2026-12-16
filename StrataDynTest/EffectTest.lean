@@ -28,6 +28,7 @@ Every instruction declaration has an effect, an upper bound on what the operatio
 `pure`, `reads`, `calls` or `writes`.  The tests:
 
 * the effect each DSL keyword declares, and `writes` without one;
+* the `verification` mark, which the DSL writes after the effect, and its `whenRun` kind;
 * the base's effects, and those of a datatype's constructors and case instruction;
 * refinement, which compares effects;
 * the rule that a contract region, at any depth, applies no operation declared `writes`, in the
@@ -58,6 +59,10 @@ public environment Eff extends Base where
   pure terminal insn stop
   /-- A terminal instruction without one. -/
   terminal insn halt
+  /-- A verification instruction: a claim `text` about `x`. -/
+  pure verification insn claim (x : Int) (text : String) : Unit
+  /-- A verification instruction whose claim is a when-run claim. -/
+  pure verification whenRun insn seen (x : Int) (text : String) : Unit
   /-- Two integers. -/
   data Pair where
     | pair (fst snd : Int)
@@ -89,6 +94,31 @@ private def effectOf (env : Env Unit) (n : Name) : Option Effect :=
     (fun s => effectOf E (.str (.str .base "eff") s)) ==
   [some .pure, some .reads, some .calls, some .writes, some .writes, some .pure, some .writes]
 
+-- `verification` marks an instruction, and only it; the environment keeps the mark.
+#guard (Eff.claim.sig (e := E)).verification
+#guard (Eff.claim.sig (e := E)).effect == .pure
+#guard !(Eff.ge.sig (e := E)).verification && !(Eff.stop.sig (e := E)).verification &&
+  !(Eff.Pair.pair.sig (e := E)).verification && !(Eff.Pair.case.sig (e := E)).verification
+#guard (match E.get? (.str (.str .base "eff") "claim") with
+  | some (.insn (isig := σ) _) => σ.verification
+  | _ => false)
+
+-- The base's verification instructions are its two declarations.
+#guard (Base.declareCell.sig (e := E)).verification && (Base.declareValue.sig (e := E)).verification
+
+-- `verification whenRun` marks a when-run claim, and `verification` alone a whole-run one; the
+-- environment keeps the kind.  Of the base's claims, `base.declareValue` is a when-run claim and
+-- `base.declareCell` a whole-run claim (`docs/Dyn.md` §1).
+#guard (Eff.seen.sig (e := E)).verification && (Eff.seen.sig (e := E)).whenRun
+#guard !(Eff.claim.sig (e := E)).whenRun && !(Eff.ge.sig (e := E)).whenRun &&
+  !(Eff.Pair.pair.sig (e := E)).whenRun && !(Eff.Pair.case.sig (e := E)).whenRun
+#guard (match E.get? (.str (.str .base "eff") "seen") with
+  | some (.insn (isig := σ) _) => σ.whenRun
+  | _ => false)
+#guard (Base.declareValue.sig (e := E)).whenRun && !(Base.declareCell.sig (e := E)).whenRun
+#guard !(Base.refNew.sig (e := E)).verification && !(Base.refGet.sig (e := E)).verification &&
+  !(Base.refSet.sig (e := E)).verification && !(Base.cellLoc.sig (e := E)).verification
+
 -- A datatype's constructors and its case instruction are `pure`.
 #guard (Eff.Pair.pair.sig (e := E)).effect == .pure
 #guard (Eff.Pair.case.sig (e := E)).effect == .pure
@@ -97,10 +127,10 @@ private def effectOf (env : Env Unit) (n : Name) : Option Effect :=
   [some .pure, some .pure, some .pure, some .pure, some .pure]
 
 -- The base's instructions.
-#guard ["refNew", "refGet", "refSet", "old", "cellLoc", "callCode", "jump", "branch",
-    "unreachable"].map (fun s => effectOf base (bn s)) ==
-  [some .pure, some .reads, some .writes, some .reads, some .pure, some .writes, some .pure,
-    some .pure, some .pure]
+#guard ["refNew", "refGet", "refSet", "old", "cellLoc", "declareCell", "declareValue",
+    "callCode", "jump", "branch", "unreachable"].map (fun s => effectOf base (bn s)) ==
+  [some .pure, some .reads, some .writes, some .reads, some .pure, some .pure, some .pure,
+    some .writes, some .pure, some .pure, some .pure]
 
 -- The effects are ordered from the least an operation may do to the most.
 example : Effect.pure < .reads ∧ Effect.reads < .calls ∧ Effect.calls < .writes := by decide

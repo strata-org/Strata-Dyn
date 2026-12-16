@@ -65,6 +65,12 @@ through to the next instruction, and may also transfer to any successor.
 Its effect bounds what the operation itself may do, its regions aside; `writes` unless it says
 otherwise.
 
+A verification instruction has no run-time effect: it states a claim for verification.  A pass
+that prepares a program only for execution may remove it; when its result is `base.Unit`, the
+pass replaces each use of the result by `()`.  Every other pass keeps its claims or refuses the
+program, as `docs/Dyn.md` §1 says.
+It is `pure`, falls through and has no successors and no regions (`verificationOk`).
+
 A constructor of a datatype is an instruction like any other, and so is a datatype's case
 instruction; `kind` says which, and where it sits in its group.  Only adding the group
 declares either: well-formedness checks such a declaration against the declaration the group
@@ -81,8 +87,23 @@ structure InsnDecl.Raw (α : Type) where
   regions : Array (Param RegionSig.Raw) := #[]
   succs : Array (Param (Array TypeExpr.Raw)) := #[]
   effect : Effect := .writes
+  /-- Whether it is a verification instruction. -/
+  verification : Bool := false
+  /-- Whether the claim of a verification instruction is a when-run claim, made only on the runs
+  that reach it; otherwise it is a whole-run claim (`docs/Dyn.md` §1). -/
+  whenRun : Bool := false
   kind : InsnKind := .decl
 deriving DecidableEq
+
+/-- Whether the declaration's verification mark is consistent: a verification instruction is
+`pure`, falls through (it has a return type) and has no successors and no regions, and only a
+verification instruction is marked `whenRun`.  Its rule must also do nothing (`Sem.ret ()`, or
+`()` for a pure rule), which `@[dyn_sem]` checks, so that removing it changes nothing a run does
+but its result. -/
+@[expose] def InsnDecl.Raw.verificationOk {α : Type} (d : InsnDecl.Raw α) : Bool :=
+  (!d.verification ||
+    (d.effect == .pure && d.returnType.isSome && d.succs.isEmpty && d.regions.isEmpty)) &&
+  (!d.whenRun || d.verification)
 
 /-- Whether the instruction ends its block: it has no return type. -/
 @[expose, reducible] def InsnDecl.Raw.terminal {α : Type} (d : InsnDecl.Raw α) : Bool :=

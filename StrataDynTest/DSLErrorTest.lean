@@ -65,6 +65,57 @@ public environment ErrTwin extends Demo where
   namespace base
   type Int
 
+/-! ## A verification instruction is `pure`, not terminal, and has no regions or successors -/
+
+/-- error: a verification instruction is `pure`, not terminal, and has no regions or successors
+-/
+#guard_msgs in
+public environment ErrVerWrites extends Base where
+  namespace v
+  open base
+  verification insn w (x : Int) : Unit
+
+/-- error: a verification instruction is `pure`, not terminal, and has no regions or successors
+-/
+#guard_msgs in
+public environment ErrVerSucc extends Base where
+  namespace v
+  open base
+  pure verification insn f (x : Int) (^err (e : Int)) : Unit
+
+/-- error: a verification instruction is `pure`, not terminal, and has no regions or successors
+-/
+#guard_msgs in
+public environment ErrVerTerm extends Base where
+  namespace v
+  open base
+  pure verification terminal insn t (^k)
+
+/-- error: a verification instruction is `pure`, not terminal, and has no regions or successors
+-/
+#guard_msgs in
+public environment ErrVerRegion extends Base where
+  namespace v
+  open base
+  pure verification insn r (&body : Int) : Unit
+
+/-- A raw verification instruction that is terminal: its mark is inconsistent. -/
+private def badVer : InsnDecl.Raw Unit :=
+  { ann := (), name := .str .base "w", argTypes := #[], returnType := none, verification := true }
+
+/-- A raw verification instruction that is `pure` and falls through. -/
+private def goodVer : InsnDecl.Raw Unit :=
+  { ann := (), name := .str .base "w", argTypes := #[], returnType := some (.app (.str .base "u") #[]),
+    effect := .pure, verification := true }
+
+/-- A raw instruction marked `whenRun` that is not a verification instruction. -/
+private def whenRunOnly : InsnDecl.Raw Unit := { goodVer with verification := false, whenRun := true }
+
+-- So a raw declaration with an inconsistent mark is not well formed, and no environment holds it.
+example : badVer.verificationOk = false ∧ goodVer.verificationOk = true ∧
+    whenRunOnly.verificationOk = false ∧ { goodVer with whenRun := true }.verificationOk = true := by
+  decide
+
 /-! ## What crosses the module boundary
 
 The interface does; the stages are private to `DSLTest`. -/

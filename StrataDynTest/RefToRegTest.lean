@@ -1070,6 +1070,427 @@ the write stay. -/
 }
 "
 
+/-! ## Declarations of promoted cells
+
+A `declareCell` of a promoted cell becomes, at each removed store, a `declareValue` of the stored
+value with a fresh copy of the claim: one per claim text of the cell's `declareCell`s, in the
+order of the body's blocks. -/
+
+/-! Two stores, one before the declaration: each gets its declaration. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      %decl.1 : base.Unit = base.declareValue[base.Int](%b.0, "int")
+      ret(%b.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.1 : base.Unit = base.refSet[base.Int](%x.0, %b.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! The declaration in one branch, a store in the other: the store still gets its claim. -/
+
+/-- info: module m {
+  func @m.f(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      branch(%c.0) ^yes.0() ^no.0()
+    yes.0():
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      jump ^join.0(%a.0)
+    no.0():
+      %decl.1 : base.Unit = base.declareValue[base.Int](%b.0, "int")
+      jump ^join.0(%b.0)
+    join.0(%c.3 : base.Int):
+      ret(%c.3)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      branch(%c.0) ^yes.0() ^no.0()
+    yes.0():
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      jump ^join.0()
+    no.0():
+      %u.1 : base.Unit = base.refSet[base.Int](%x.0, %b.0)
+      jump ^join.0()
+    join.0():
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! Two declarations of one cell: each store gets both, in order. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      %decl.1 : base.Unit = base.declareValue[base.Int](%a.0, "str")
+      ret(%a.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %d.1 : base.Unit = base.declareCell[base.Int](%x.0, \"str\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! Two declarations of one cell with the same text, as `n: int = 1; n: int = n + 1` gives: each
+store gets one `declareValue`, not two. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      %decl.1 : base.Unit = base.declareValue[base.Int](%b.0, "int")
+      ret(%b.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %d.1 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.1 : base.Unit = base.refSet[base.Int](%x.0, %b.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! Three declarations of one cell, the first and the last with the same text: the store gets the
+first of each text, in order. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      %decl.1 : base.Unit = base.declareValue[base.Int](%a.0, "str")
+      ret(%a.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %d.1 : base.Unit = base.declareCell[base.Int](%x.0, \"str\")
+      %d.2 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A store in a region, read there: its declaration is in the region too. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %u.0 : base.Unit = r2r.each(%a.0) {
+        body.0(%i.0 : base.Int):
+          %decl.0 : base.Unit = base.declareValue[base.Int](%i.0, "int")
+          %o.0 : base.Unit = base.unit
+          ret(%o.0)
+      }
+      ret(%a.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = r2r.each(%a.0) {
+        body.0(%i.0 : base.Int):
+          %w.0 : base.Unit = base.refSet[base.Int](%x.0, %i.0)
+          %q.0 : base.Int = base.refGet[base.Int](%x.0)
+          %o.0 : base.Unit = base.unit
+          ret(%o.0)
+      }
+      ret(%a.0)
+  }
+}
+"
+
+/-! A cell that escapes keeps its declaration and its stores, and gets no `declareValue`. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, "int")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %e.0 : base.Unit = r2r.use(%x.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %e.0 : base.Unit = r2r.use(%x.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A declaration whose claim is not a string constant leaves its cell a cell. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int, %t.0 : base.String) -> base.Int {
+    entry.0(%a.0 : base.Int, %t.0 : base.String):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, %t.0)
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int, %t.0 : base.String) -> base.Int {
+    entry.0(%a.0 : base.Int, %t.0 : base.String):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, %t.0)
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A cell whose initial value is named `decl` and `claim`: the declarations' names stay apart
+from the new parameter's. -/
+
+/-- info: module m {
+  func @m.f(%c.0 : base.Bool, %decl.0 : base.Int, %claim.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %decl.0 : base.Int, %claim.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](%decl.0)
+      branch(%c.0) ^yes.0() ^join.0(%decl.0)
+    yes.0():
+      %decl.2 : base.Unit = base.declareValue[base.Int](%claim.0, "int")
+      jump ^join.0(%claim.0)
+    join.0(%decl.1 : base.Int):
+      ret(%decl.1)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%c.0 : base.Bool, %decl.0 : base.Int, %claim.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %decl.0 : base.Int, %claim.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](%decl.0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      branch(%c.0) ^yes.0() ^join.0()
+    yes.0():
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %claim.0)
+      jump ^join.0()
+    join.0():
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A declared cell updated in a loop: the back edge's store gets its declaration. -/
+
+/-- info: module m {
+  func @m.f(%n.0 : base.Int) -> base.Int {
+    entry.0(%n.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      jump ^head.0(0)
+    head.0(%c.4 : base.Int):
+      %t.0 : base.Bool = r2r.lt(%c.4, %n.0)
+      branch(%t.0) ^body.0() ^done.0()
+    body.0():
+      %s.0 : base.Int = r2r.add(%c.4, 1)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%s.0, "int")
+      jump ^head.0(%s.0)
+    done.0():
+      ret(%c.4)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%n.0 : base.Int) -> base.Int {
+    entry.0(%n.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      jump ^head.0()
+    head.0():
+      %c.0 : base.Int = base.refGet[base.Int](%x.0)
+      %t.0 : base.Bool = r2r.lt(%c.0, %n.0)
+      branch(%t.0) ^body.0() ^done.0()
+    body.0():
+      %s.0 : base.Int = r2r.add(%c.0, 1)
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %s.0)
+      jump ^head.0()
+    done.0():
+      ret(%c.0)
+  }
+}
+"
+
+/-! A declared cell whose content is unknown at a read stays a cell, with its declaration and
+its stores. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, "int")
+      %u.0 : base.Unit = r2r.each(%a.0) {
+        body.0(%i.0 : base.Int):
+          %w.0 : base.Unit = base.refSet[base.Int](%x.0, %i.0)
+          %o.0 : base.Unit = base.unit
+          ret(%o.0)
+      }
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = r2r.each(%a.0) {
+        body.0(%i.0 : base.Int):
+          %w.0 : base.Unit = base.refSet[base.Int](%x.0, %i.0)
+          %o.0 : base.Unit = base.unit
+          ret(%o.0)
+      }
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A store in a terminator's region, read there. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      r2r.loop ^out.0() {
+        body.0():
+          %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+          %b.0 : base.Bool = r2r.lt(%a.0, 1)
+          ret(%b.0)
+      }
+    out.0():
+      ret(%a.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      r2r.loop ^out.0() {
+        body.0():
+          %w.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+          %q.0 : base.Int = base.refGet[base.Int](%x.0)
+          %b.0 : base.Bool = r2r.lt(%q.0, 1)
+          ret(%b.0)
+      }
+    out.0():
+      ret(%a.0)
+  }
+}
+"
+
+/-! A claim constant that something else uses too stays. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.String {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%a.0, "int")
+      ret("int")
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.String {
+    entry.0(%a.0 : base.Int):
+      %t.0 : base.String = const \"int\"
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, %t.0)
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%t.0)
+  }
+}
+"
+
+/-! A declaration whose result is used keeps its cell a cell. -/
+
+/-- info: module m {
+  func @m.f(%a.0 : base.Int) -> base.Unit {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, "int")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      ret(%d.0)
+  }
+} -/
+#guard_msgs in
+#eval promote "module m {
+  func @m.f(%a.0 : base.Int) -> base.Unit {
+    entry.0(%a.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      ret(%d.0)
+  }
+}
+"
+
 /-! ## Wrong plans fail visibly
 
 `refToRegWith` with planners that change `plan`'s plans, each so that it breaks one rule. -/
@@ -1450,6 +1871,113 @@ private def sideBySide (text : String) (spoil : ValId → ValId := id) : IO Unit
 /-- info: m.f: the same -/
 #guard_msgs in
 #eval sideBySide merge
+
+/-- Two stores into a declared cell, in two branches: each `declareValue` declares the value its
+removed store wrote. -/
+private def declared : String := "module m {
+  func @m.f(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %d.1 : base.Unit = base.declareCell[base.Int](%x.0, \"str\")
+      branch(%c.0) ^yes.0() ^no.0()
+    yes.0():
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      jump ^join.0()
+    no.0():
+      %u.1 : base.Unit = base.refSet[base.Int](%x.0, %b.0)
+      jump ^join.0()
+    join.0():
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-- info: m.f: the same -/
+#guard_msgs in
+#eval sideBySide declared
+
+/-! The simulator, by its own scan, also expects one `declareValue` per claim text at each store:
+here two texts, from three declarations. -/
+
+/-- info: m.f: the same -/
+#guard_msgs in
+#eval sideBySide "module m {
+  func @m.f(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int) -> base.Int {
+    entry.0(%c.0 : base.Bool, %a.0 : base.Int, %b.0 : base.Int):
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %d.1 : base.Unit = base.declareCell[base.Int](%x.0, \"str\")
+      branch(%c.0) ^yes.0() ^no.0()
+    yes.0():
+      %d.2 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, %a.0)
+      jump ^join.0()
+    no.0():
+      %u.1 : base.Unit = base.refSet[base.Int](%x.0, %b.0)
+      jump ^join.0()
+    join.0():
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-! A wrong rewrite, here every use of `%b.0` replaced by `%a.0`, is caught at the second
+branch's `declareValue`. -/
+
+/-- info: m.f: a declareValue of #1, but the removed write stores #2 -/
+#guard_msgs in
+#eval sideBySide declared (fun v => if v.id == 2 then ⟨1⟩ else v)
+
+/-- The function with the last instruction named `op` of its block `b` dropped. -/
+private def dropLast {α : Type} (op : Name) (b : Nat) (fn : Func R2R.env α) : Func R2R.env α :=
+  { fn with blocks := fn.blocks.modify b fun blk =>
+      let isClaim : Instruction R2R.env α → Bool
+        | .apply _ _ r _ _ _ _ => r.name == op
+        | _ => false
+      match (List.range blk.instrs.size).reverse.find? (fun i => blk.instrs[i]?.any isClaim) with
+      | some i => { blk with instrs := blk.instrs.eraseIdxIfInBounds i }
+      | none => blk }
+
+/-- Read `text`, and run each function and its promoted form, changed by `edit`, side by side. -/
+private def sideBySideEdit (text : String) (edit : Func R2R.env Info → Func R2R.env Info) :
+    IO Unit := do
+  match ← Module.read R2R.env text "t.dyn" with
+  | .error e => IO.println e
+  | .ok m =>
+    for f in m.raw.funcs do
+      match planOf f with
+      | .error e => IO.println s!"{nameText f.name}: {e}"
+      | .ok P =>
+        match P.applyFor f with
+        | .error e => IO.println s!"{nameText f.name}: {e}"
+        | .ok f₁ =>
+          match RefToRegSim.sameRuns P f (edit f₁) 7 200 400 with
+          | none => IO.println s!"{nameText f.name}: the same"
+          | some d => IO.println s!"{nameText f.name}: {d}"
+
+/-! A rewrite that drops a claim is caught: here the second `declareValue` of the first branch,
+then the `declareCell` of a cell that stays a cell. -/
+
+/-- info: m.f: a removed write of a declared cell without its claim "str" -/
+#guard_msgs in
+#eval sideBySideEdit declared (dropLast (Base.declareValue.ref (e := R2R.env)).name 1)
+
+/-- info: m.f: base.declareCell defining %3: against const -/
+#guard_msgs in
+#eval sideBySideEdit "module m {
+  func @m.f(%a.0 : base.Int) -> base.Int {
+    entry.0(%a.0 : base.Int):
+      %w.0 : base.Ref(base.Int) = base.refNew[base.Int](%a.0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%w.0, \"int\")
+      %s.0 : base.Unit = base.refSet[base.Int](%w.0, 5)
+      %u.0 : base.Unit = r2r.use(%w.0)
+      ret(%a.0)
+  }
+}
+" (dropLast (Base.declareCell.ref (e := R2R.env)).name 0)
 
 /-- Read `text`, and run each function and the rewrite by its plan changed by `tweak`, without
 the check, side by side. -/

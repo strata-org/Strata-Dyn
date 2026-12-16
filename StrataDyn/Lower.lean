@@ -89,6 +89,10 @@ established of the functions' bodies; what the contract's regions must be for th
 Core is decided at its boundary (`ContractsPlain`, `StrataDyn/Lower/Shape.lean`).  Ghosts are
 not lowered: a module with any is rejected.
 
+**Claims.**  A module that holds a claim, a verification instruction (`docs/Dyn.md` §1), anywhere is
+refused (`Reason.claim`): the conversion to Core gives claims no form, and a claim in a block that
+the lowering drops would be lost.
+
 **`base.old`** is the one region owner of the base `lower` inlines, since only an `ensures`
 clause applies it (a loop invariant's is refused, below) and the regions pass leaves contracts
 alone; a loop invariant and an owner the table lowers itself keep their regions.  `%r = base.old ^err(…) { region }` is inlined:
@@ -263,6 +267,10 @@ inductive Reason where
   | atCallForm
   /-- The module has ghosts. -/
   | ghosts
+  /-- The module holds the verification instruction `op`, a claim (`docs/Dyn.md` §1): the
+  conversion to Core gives claims no form, and a claim in a block that the lowering drops would be
+  lost. -/
+  | claim (op : Name)
   /-- The lowered functions are not well formed: a table's fragment is wrong. -/
   | illFormed (functions : Array Name)
 deriving BEq
@@ -297,6 +305,7 @@ def Reason.text : Reason → String
   | .atCallForm => "the table's mark or reading of the state at the call is not one block that \
       jumps to its exit with one value it takes or defines"
   | .ghosts => "ghosts are not lowered"
+  | .claim op => s!"{op.escaped} is a claim, which the lowering does not carry"
   | .illFormed fs => s!"the result is not well formed: {", ".intercalate (fs.toList.map (·.escaped))}"
 
 instance : ToString Reason := ⟨Reason.text⟩
@@ -729,6 +738,15 @@ private def func (tbl : Table src tgt) (fn : Func src α) :
              names := s.writer.names, info := fn.info }, blocks.property⟩,
     s.approximate, s.removed)
 
+/-- The first claim of `m` (`Instruction.isClaim`), by function and at any depth, contract regions
+included: its function, its point and its operation.  `lower_noClaim` (`StrataDyn/LowerProps.lean`)
+proves that a module that `lower` accepts holds none. -/
+private def firstClaim (m : Module.Raw src α) : Option (Name × Point × Name) :=
+  m.funcs.toList.findSome? fun fn => fn.allBlocks.findSome? fun b =>
+    b.instrs.toList.zipIdx.findSome? fun (i, k) => match i with
+      | .apply _ _ r .. => if i.isClaim then some (fn.name, ⟨b.label, k⟩, r.name) else none
+      | .const .. => none
+
 /-- The module of the lowered functions `funcs`, before it is rechecked. -/
 private def assemble (m : Module.Raw src α)
     (funcs : Array { fn : Func tgt α // ∀ b ∈ fn.blocks, b.NoSuccessors }) : Module.Raw tgt α :=
@@ -904,6 +922,8 @@ def lower {src tgt : Env Unit} [base ≼ src] [base ≼ tgt] {α : Type}
   let m := s.module.raw
   let refuse (reason : Lower.Reason) : Lower.Located Lower.Reason := { function := m.name, reason }
   unless m.ghosts.isEmpty do throw (refuse .ghosts)
+  if let some (function, point, op) := Lower.firstClaim m then
+    throw { function, point := some point, reason := .claim op }
   let lowered ← m.funcs.mapM (Lower.func tbl)
   let (funcs, checked) := Lower.withFrames tbl m mark (lowered.map (·.1))
   match h : Module.Raw.check (Lower.assemble m funcs) with

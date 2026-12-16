@@ -135,6 +135,73 @@ operation that nobody marked is never accepted in a contract. A datatype's const
 case instruction are `pure`. Environment refinement compares effects, so an ordinary instruction
 that an environment refinement turns into a constructor must be declared `pure`.
 
+**Verification instructions.** An instruction declaration may also be marked `verification`,
+written after its effect: `pure verification insn declareCell …`. A verification instruction
+is `pure`, falls through and has no successors and no regions; the DSL and well-formedness
+(`InsnDecl.Raw.verificationOk`) reject any other. Its execution rule does nothing: `@[dyn_sem]`
+rejects a rule for it whose body does not reduce to `Sem.ret ()`, the `pure ()` of `Sem`, or, for
+a pure rule, to `()`. So the Lean type of its result is `Unit`, as for `base.Unit`: one whose
+result has another Lean type can have no rule, and an environment that declares it fails
+`#dyn_coverage … (complete)`. A pass that removes a verification instruction whose result is
+`base.Unit`, as it is for both of the base's verification instructions, replaces each use of its
+result by `()`. A verification instruction has no run-time effect; it states a claim for
+verification.
+
+A claim is never assumed: no pass and no consumer uses it as a fact. A pass that prepares a
+program only for execution may drop claims, as long as no consumer that checks claims reads its
+output. Every other pass keeps every claim or refuses the program, and moves a claim only as its
+kind allows. It may drop a when-run claim from a block of a function's body that no run of the
+pass's input reaches, or from a region of an instruction of such a block, since the claim is then
+about no run. It keeps every other claim in a contract or a loop invariant, although a run
+skips them (**What clauses mean**). A claim in a block that the builder drops, because the entry
+doesn't reach it (**Scoping**), never becomes part of the module: that is construction,
+not a pass. There are two kinds.
+
+* A whole-run claim is about a target that exists apart from the claim, and covers that target
+  over the whole run of the program, wherever the claim sits and whether or not it runs.
+  `base.declareCell` is one: it covers every value stored into each cell that its operand can
+  name, by `base.refSet` or by any other operation, but not the content that the cell is made
+  with (such as the operand of `base.refNew`). The cells that its operand can name are each cell
+  that the instruction defining its operand makes, such as a `base.refNew`, or, for a cell that
+  the function receives, each cell bound to it (by a closure that captures it, or by a call),
+  whether or not the function runs. A whole-run claim may sit anywhere its operands are defined.
+* A when-run claim is made only on the runs that reach it, about the values its operands have
+  there. `base.declareValue` is one. A when-run claim may move only to a point that every run
+  reaching its old point also reaches, with the same operand values. So it never moves later: into a
+  branch, or past an instruction that may fail, leave by a successor or not return. Moving it to
+  a point that more runs reach adds claims. That is sound, since claims are never assumed, but a
+  consumer may then report violations that the source doesn't have.
+
+A claim of either kind comes after its block's loop invariants (**Loop invariants**). In a front
+end whose loops end with a completion, no claim sits in a loop's `done` block, which holds no
+instructions (P7 in **Canonical form**).
+
+A claim about a value that can change covers every state of that value's life, from its
+creation on, so moving the claim can't change whether it holds. A claim on a cell covers the
+stores into that cell everywhere. When a function receives the cell or passes it on (any use
+other than as the cell operand of `base.refGet`, `base.refSet` or `base.declareCell`), stores
+elsewhere count too. A consumer that doesn't follow the cell into every function that receives
+it and every value that holds it treats the claim as unchecked, never as holding. A front end
+names the kind of each claim instruction it adds: one marked `whenRun`
+(`pure verification whenRun insn …`, `InsnDecl.Raw.whenRun`) is a when-run claim, and any other
+is a whole-run claim. A run is always a run of the whole program, not one call.
+
+Ref-to-reg moves a promoted cell's declarations onto the values stored into it (§3). There,
+keeping a cell's claim means keeping every pair of a value stored into the cell and the claim's
+text; a cell that nothing stores into has no such pair. The rule covers the values that
+`base.refSet` stores, not the first content that `base.refNew` gives a cell: a front end whose
+first content is a real value of the variable states it with its own `base.declareValue`. The
+base has two claim instructions:
+
+* `base.declareCell [a] (cell : Ref a) (claim : String) : Unit`, a whole-run claim about every
+  value stored into `cell`, but not the content that `cell` is made with;
+* `base.declareValue [a] (value : a) (claim : String) : Unit`, a when-run claim about `value`,
+  marked `whenRun`.
+
+The base gives a claim no meaning: its text is opaque, and a front end documents what it says
+(Python's are in `docs/PythonToDyn.md` of the Python front end). Both instructions are `pure`, and
+their rules do nothing.
+
 **Failures.** An operation that may fail, such as a division, declares a successor for the
 failure, such as an `err` successor. A *failure successor* is a successor of an instruction, as
 opposed to a terminator. A region *may propagate* when its owner is an instruction that declares
@@ -833,8 +900,9 @@ read FILE` reads a printed module against the Python environment and prints it a
 `refToReg` (`StrataDyn/RefToReg.lean`) promotes cells to SSA values. A cell is a mutable
 location, a `base.Ref a`: `base.refNew` makes one, `base.refGet` reads it and `base.refSet`
 writes it. A cell made by `base.refNew` is promoted when the value that names it is used only
-as the cell operand of `base.refGet` and `base.refSet`, the results of its `base.refSet`s are
-unused, and its content is known at every read (as defined below). Each read is removed, and
+as the cell operand of `base.refGet`, `base.refSet` and `base.declareCell`, the results of its
+`base.refSet`s and `base.declareCell`s are unused, the claim of each of its `base.declareCell`s
+is a string constant, and its content is known at every read (as defined below). Each read is removed, and
 its uses use the value that holds the content there. Each write is removed. Where edges with
 different contents meet, the block takes the content as a new parameter, and each edge passes
 it, an instruction's error edge included. The `refNew` stays, unused: when the module runs, a
@@ -859,6 +927,29 @@ yes.0():
   jump ^join.0(%b.0)
 join.0(%a.1 : base.Int):
   ret(%a.1)
+```
+
+A `base.declareCell` of a promoted cell moves onto the values stored into the cell: at each
+removed write, one `base.declareValue` of the stored value per claim text of the cell's
+`base.declareCell`s, in the order of the body's blocks (each block's instructions before the
+blocks of their regions), each with its own copy of the claim's string constant, since the
+original constant need not dominate every write. Equal texts are kept once: a second
+`base.declareCell` of the cell with the same text states nothing new about the stored values, so
+two `base.declareCell`s of a cell with the text `"int"` give one `base.declareValue` per write,
+not two. The `base.declareCell`s go, and so do their claims' constants that nothing else uses. A
+`base.declareValue` carries the annotation of the first `base.declareCell` of its text, so its
+source range is that declaration's, though it sits at the write. A cell that stays a cell keeps
+its `base.declareCell`s.
+
+```
+%x.0 = base.refNew[base.Int](0)                    -- before
+%d.0 = base.declareCell[base.Int](%x.0, "int")
+%u.0 = base.refSet[base.Int](%x.0, %zero.0)
+%u.1 = base.refSet[base.Int](%x.0, %a.0)
+
+%x.0 = base.refNew[base.Int](0)                    -- after
+%decl.0 = base.declareValue[base.Int](%zero.0, "int")
+%decl.1 = base.declareValue[base.Int](%a.0, "int")
 ```
 
 A cell's content is known at a point unless, on some path to it, an instruction whose regions
@@ -925,6 +1016,14 @@ function did not allocate the cell, as for a parameter or a closure's captured c
 certificate holds at that typing too, so the rule asks for no promoted cell, and the source and
 target heaps, which agree off the promoted cells, answer it alike. An operation with regions
 names the promoted cells its regions may write; its regions read the contents of the others.
+An instruction that only binds its result, whatever its operands hold, may be removed from the
+source or added to the target, and no fact speaks of its result afterwards: a constant, or a
+rule whose tree returns at once on every operand list, with no successors and no regions. Such an
+instruction runs in one step that changes nothing else, so the target runs the ones only it has
+as extra steps that keep the world and the choices made. So the theorems still hold when the
+pass removes and adds declarations. They say nothing about the claims: the certificate also
+accepts a target that drops a claim or changes its text. That the pass keeps every claim is a
+statement of its own, not yet proved.
 
 
 ## 4. Giving a language its semantics
@@ -1295,7 +1394,8 @@ its initial world reach, and fails at the first finding, which names the rule. E
 
 `#dyn_check_rule E.o` runs the same check on the rule of `E.o` alone, in its own module's view.
 That view sees the module's unexposed bodies and compiled code, which a table in another module
-doesn't, so only the table's check decides. Registration itself checks a rule's shape only.
+doesn't, so only the table's check decides. Registration itself checks a rule's shape, and that a
+verification instruction's rule does nothing.
 
 A rule's meaning is its definition, so the code that runs must be that definition; otherwise a run,
 or a comparison of runs with another implementation, tests other code than proofs see. So a rule may
@@ -2243,7 +2343,9 @@ operation's operands and left by one exit per outcome, the result's and each suc
 (`StrataDyn/Lower/Fragment.lean`, built with the typed emitters of `Fragment/Build.lean`).
 `lower` replaces each operation by its fragment from a table (`Lower.Table`) and reconnects
 control, so no instruction keeps a successor (`NoSuccessors`, proved of the result for every
-table). A fragment's type also carries that it is *closed*: it defines each value once and uses only
+table). `lower` refuses a module that holds a claim (**Verification instructions**,
+`Reason.claim`): the conversion to Core gives claims no form, and a claim in a block that the
+lowering drops would be lost. A fragment's type also carries that it is *closed*: it defines each value once and uses only
 those, its transfers name only its own blocks, never its entry, and its exits, and it never returns
 from the function it lands in; so a mistaken table may say what an operation means, but cannot
 capture a value or a block of the caller, and its fragment leaves only by a declared exit. A table

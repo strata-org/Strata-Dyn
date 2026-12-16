@@ -123,6 +123,8 @@ structure OpInfo where
   ret : Option Ty
   /-- The docstring the instruction is declared with, which its emitter repeats. -/
   doc : Option String := none
+  /-- Whether it is a verification instruction, whose rule must do nothing. -/
+  verification : Bool := false
   deriving Inhabited, Repr
 
 /-- How many type parameters the instruction binds, of either kind. -/

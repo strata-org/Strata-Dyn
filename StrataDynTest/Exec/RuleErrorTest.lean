@@ -2272,4 +2272,66 @@ def stopNoFunction : Sem ε E Int := .stop (.fault (.noFunction .base))
 
 end
 
+/-! ## A verification instruction's rule does nothing -/
+
+/-- A verification instruction, whose rule must do nothing. -/
+environment VerErr extends Base where
+  namespace ver
+  open base
+  pure verification insn claim (x : Int) : Unit
+  pure verification insn note (x : Int) : Unit
+  pure verification insn mark (x : Int) : Unit
+  end ver
+
+-- A rule that stops is rejected.
+/--
+error: ver.claim is a verification instruction, so its rule claimFails must do nothing: its body must reduce to `Sem.ret ()`, or to `()` for a pure rule
+-/
+#guard_msgs in
+@[dyn_sem VerErr.claim] def claimFails {ε : Eff} {E : Type} (_x : Int) : Sem ε E Unit :=
+  semanticFailure "a claim does something"
+
+/-- A `Pure` instance whose `pure` stops. -/
+@[reducible] private def stopPure {ε : Eff} {E : Type} : Pure (Sem ε E) :=
+  ⟨fun _ => semanticFailure "stops"⟩
+
+-- So is `pure ()` written with a `Pure` instance that isn't `Sem.ret`.
+/--
+error: ver.claim is a verification instruction, so its rule claimInst must do nothing: its body must reduce to `Sem.ret ()`, or to `()` for a pure rule
+-/
+#guard_msgs in
+@[dyn_sem VerErr.claim] def claimInst {ε : Eff} {E : Type} (_x : Int) : Sem ε E Unit :=
+  @pure _ stopPure _ ()
+
+-- `pure ()` itself is accepted.
+#guard_msgs in
+@[dyn_sem VerErr.claim] def claimOk {ε : Eff} {E : Type} (_x : Int) : Sem ε E Unit := pure ()
+
+/-- A function that returns `()`, but whose body Lean can't see. -/
+private opaque hiddenUnit : Int → Unit
+
+-- A rule that returns a value Lean can't see is rejected, though the value is `()`.
+/--
+error: ver.mark is a verification instruction, so its rule markHidden must do nothing: its body must reduce to `Sem.ret ()`, or to `()` for a pure rule
+-/
+#guard_msgs in
+@[dyn_sem VerErr.mark] def markHidden {ε : Eff} {E : Type} (x : Int) : Sem ε E Unit :=
+  Sem.ret (hiddenUnit x)
+
+-- `Sem.ret PUnit.unit`, the same value as `()`, is accepted.
+#guard_msgs in
+@[dyn_sem VerErr.mark] def markPUnit {ε : Eff} {E : Type} (_x : Int) : Sem ε E Unit :=
+  Sem.ret PUnit.unit
+
+-- A pure rule whose body doesn't reduce to `()` is rejected.
+/--
+error: ver.note is a verification instruction, so its rule noteHidden must do nothing: its body must reduce to `Sem.ret ()`, or to `()` for a pure rule
+-/
+#guard_msgs in
+@[dyn_sem VerErr.note] def noteHidden (x : Int) : Unit := hiddenUnit x
+
+-- A pure rule whose body is `()` is accepted.
+#guard_msgs in
+@[dyn_sem VerErr.note] def notePure (_x : Int) : Unit := ()
+
 end Strata.Dyn.ExecTest.Errors

@@ -7,6 +7,7 @@ module
 public import StrataDyn.RefToRegSound.Edge
 public import StrataDyn.Exec.SameSigs
 public import StrataDyn.Exec.Trace
+import StrataDyn.Exec.EffectsProps
 
 set_option autoImplicit false
 
@@ -31,10 +32,18 @@ machine's spec at the typing off `P` (`Accounts.TreeOK`), so every cell it asks 
 where the heaps agree: the machine answers it alike in both.
 
 The step diagram of a pair of steps is the machine's (`Exec.Diagram`): a source step is matched
-by a target step and then silent target steps, or by none with a smaller measure.  A promotion
-needs no silent step.  Each source step is matched by one target step, except a removed `refGet`
-or `refSet` of a promoted cell, which the target does not take: the source's code gets shorter,
-the measure (`measure`).
+by a target step and then silent target steps, or by none with a smaller measure.  Each source
+step is matched by one target step, with two exceptions:
+
+* a removed `refGet` or `refSet` of a promoted cell, or another removed instruction that only
+  binds its result (`QuietInsn`), is matched by no target step: the source's code gets shorter,
+  the measure (`measure`);
+* the target runs the instructions that only bind their results and that only it has when the
+  source takes its next step.  The first of them is the target step that matches the source's
+  step.  The others, and the target's version of the source's step if it has one, run after it
+  as silent steps (`quiet_first`).  Each runs in one step that binds a target value that no fact
+  mentions (`exec_quiet`), and every step that runs an instruction or a terminator keeps the
+  world and the number of choices drawn (`exec_keeps`, in `Exec/Trace.lean`).
 
 The key theorem is `step_good`, the step diagram: from corresponding states, a source step is
 matched by a target step and then silent steps to states that correspond, or by none with a
@@ -235,6 +244,15 @@ theorem Sound.bindSrc {P : List Nat} {F : List Fact} {env env₁ : Array (Dyn M.
     (fun _ hφ => Array.getElem?_set_ne _ (Ne.symm (mem_dropSrc.mp hφ).2))
     (fun _ _ _ _ => rfl) (Nat.le_refl _) (fun _ h => h) (Typing.Extends.refl _)
     (fun _ _ _ _ _ _ _ => rfl)
+
+/-- Binding the target's value `d` alone keeps the facts that do not mention it. -/
+theorem Sound.bindTgt {P : List Nat} {F : List Fact} {env env₁ : Array (Dyn M.interp)}
+    {heap : Heap M} (h : Sound A P F env env₁ heap) {d : Nat} (x : Dyn M.interp)
+    (hd : d < env₁.size) : Sound A P (dropTgt d F) env (env₁.set d x hd) heap := by
+  refine h.congr (fun _ hφ => (mem_dropTgt.mp hφ).1) (fun _ _ => rfl) (fun φ hφ u hu => ?_)
+    (Nat.le_refl _) (fun _ h => h) (Typing.Extends.refl _) (fun _ _ _ _ _ _ _ => rfl)
+  refine Array.getElem?_set_ne _ fun he => (mem_dropTgt.mp hφ).2 ?_
+  rw [hu, he]
 
 /-- Binding the source's value `d` to a valid value and the target's value `d` to a value equal to
 it, with the heap unchanged, keeps the facts that do not mention them, and adds `eq d d`. -/
@@ -527,6 +545,12 @@ theorem promLocs_dropSrc {env : Array (Dyn M.interp)} {F : List Fact} {d : Nat} 
   obtain ⟨c, hm, t, y, hy, hl⟩ := h
   obtain ⟨hm₁, hc⟩ := mem_dropSrc.mp hm
   exact ⟨c, hm₁, t, y, (Array.getElem?_set_ne _ (Ne.symm hc)).symm.trans hy, hl⟩
+
+/-- Facts without those about the target's value `d` may write the same cells. -/
+theorem promLocs_dropTgt {env : Array (Dyn M.interp)} {F : List Fact} {d l : Nat}
+    (h : promLocs env (dropTgt d F) l) : promLocs env F l := by
+  obtain ⟨c, hm, hr⟩ := h
+  exact ⟨c, (mem_dropTgt.mp hm).1, hr⟩
 
 /-- An instruction that binds `d` keeps the cells the facts may write. -/
 theorem promLocs_after {env : Array (Dyn M.interp)} {F : List Fact} {d : Nat} {x : Dyn M.interp}
@@ -1008,6 +1032,68 @@ theorem serve_lock {s s₁ : State M} {P : List Nat} {Fs : List (List Fact)} {F 
 
 end
 
+/-! ## Quiet instructions -/
+
+section
+variable {B B₁ : Ty}
+
+/-- **A quiet instruction runs in one step**, back to running the rest of its block: the step
+binds the instruction's result to some value and changes nothing else, so not the heap, the
+waiting frames, the world or the number of choices drawn. -/
+theorem exec_quiet {m : LModule M} (hwf : WF m) {func : LBody M} {i : LInsn M}
+    {code : List (LInsn M)} {term : LTerm M} {env : Array (Dyn M.interp)} {blk pc : Nat}
+    {fits : func.slots ≤ env.size} {conts : List (Wait M)} {heap : Heap M} {world : M.W}
+    (h : CoreOK m B ⟨⟨func, i :: code, term, env, blk, pc, fits⟩, conts, heap, world⟩)
+    (hq : QuietInsn i) (drawn : Nat) :
+    ∃ x hd fits₁ e h₁,
+      exec hwf ⟨⟨func, i :: code, term, env, blk, pc, fits⟩, conts, heap, world⟩ h drawn =
+        .next e ⟨⟨⟨func, code, term, env.set i.dst x hd, blk, pc + 1, fits₁⟩, conts, heap, world⟩,
+          .exec, drawn, ()⟩ h₁ := by
+  cases i with
+  | const d x => exact ⟨x, _, _, _, _, rfl⟩
+  | sem op d rs r ps re f regs succs =>
+    obtain ⟨x, hx⟩ := Effects.FnAll.applyFn (h.ready rfl) hq.1
+    simp only [exec, execCode]
+    rw [hx]
+    exact ⟨⟨r, x⟩, _, _, _, _, rfl⟩
+  | pure => exact hq.elim
+  | refNew => exact hq.elim
+  | refGet => exact hq.elim
+  | refSet => exact hq.elim
+  | callCode => exact hq.elim
+
+/-- **Quiet target steps first.**  The target's step `r₁` leads to `c₂`, about to run an
+instruction or a terminator.  If the step diagram holds of the source's step `r` and the
+target's step from `c₂`, it holds of `r` and `r₁`: `r₁` is the target step that matches `r`, and
+the target's steps from `c₂` are silent. -/
+private theorem quiet_first {hwf₁ : WF X.m₁} {oracle : Nat → Nat} {s s₁ : State M}
+    {r : StepR X.m B} {r₁ : StepR X.m₁ B₁} {c₂ : Core M} {h₂ : CoreOK X.m₁ B₁ c₂} {d : Nat}
+    {e : Event} (hs : r₁ = .next e ⟨c₂, .exec, d, ()⟩ h₂)
+    (h : Diagram hwf₁ oracle (Rel A X) measure Wrong s ⟨c₂, .exec, d, ()⟩ r
+      (exec hwf₁ c₂ h₂ d)) :
+    Diagram hwf₁ oracle (Rel A X) measure Wrong s s₁ r r₁ := by
+  subst hs
+  obtain ⟨e₁, s₃, h₃, he, hw, hd⟩ := exec_keeps hwf₁ c₂ h₂ d
+  have hq : stepAt hwf₁ oracle ⟨⟨c₂, .exec, d, ()⟩, h₂⟩ = .running ⟨s₃, h₃⟩ := by
+    show (exec hwf₁ c₂ h₂ d).config = _
+    rw [he]
+    rfl
+  rw [he] at h
+  cases r with
+  | next _ t _ =>
+    refine Or.inl ⟨_, rfl, ?_⟩
+    rcases h with ⟨c₃, hc, hsr⟩ | ⟨-, hr⟩
+    · cases hc
+      obtain ⟨c₄, hsil, hr⟩ := hsr
+      exact ⟨c₄, Exec.Silent.step hq hw hd hsil, hr⟩
+    · exact ⟨_, .refl _, hr⟩
+  | final _ _ _ _ =>
+    rcases h with hwr | ⟨_, he₁⟩
+    · exact Or.inl hwr
+    · exact nomatch he₁
+
+end
+
 /-! ## One step -/
 
 section
@@ -1106,7 +1192,9 @@ variable {B B₁ : Ty} (hwf : WF X.m) (hwf₁ : WF X.m₁) (hok : ModOK X)
   (hR : ∀ i, X.R i → A.InsnOK i) (hRT : ∀ t, X.RT t → A.TermOK t) (oracle : Nat → Nat)
 include hok hR hRT
 
-/-- **Running an instruction or a terminator** of frames that `FrameOK` relates. -/
+/-- **Running an instruction or a terminator** of frames that `FrameOK` relates, by induction on
+the length of the target's code: the target first runs the quiet instructions that only it
+has. -/
 theorem exec_good {P : List Nat} {Fs : List (List Fact)} {F : List Fact} {top top₁ : Frame M}
     {conts conts₁ : List (Wait M)} {heap heap₁ : Heap M} {world : M.W} {drawn : Nat}
     (h : CoreOK X.m B ⟨top, conts, heap, world⟩) (h₁ : CoreOK X.m₁ B₁ ⟨top₁, conts₁, heap₁, world⟩)
@@ -1116,10 +1204,13 @@ theorem exec_good {P : List Nat} {Fs : List (List Fact)} {F : List Fact} {top to
       ⟨⟨top₁, conts₁, heap₁, world⟩, .exec, drawn, ()⟩
       (exec hwf ⟨top, conts, heap, world⟩ h drawn)
       (exec hwf₁ ⟨top₁, conts₁, heap₁, world⟩ h₁ drawn) := by
+  obtain ⟨n, hn⟩ : ∃ n, top₁.code.length = n := ⟨_, rfl⟩
+  induction n using Nat.strongRecOn generalizing top₁ F with
+  | _ n ih =>
   obtain ⟨E, hB, hcode, hS⟩ := hF
   obtain ⟨func, code, term, env, blk, pc, fits⟩ := top
   obtain ⟨func₁, code₁, term₁, env₁, blk₁, pc₁, fits₁⟩ := top₁
-  simp only at hB hcode hS hD
+  simp only at hB hcode hS hD hn
   cases hcode with
   | term ht =>
     cases ht with
@@ -1244,6 +1335,17 @@ theorem exec_good {P : List Nat} {Fs : List (List Fact)} {F : List Fact} {top to
     · rw [Heap.cell_neg (by rw [hl]; exact hh)]
       exact Or.inr ⟨by simp [measure], rfl, hC.world, P, [], Fs, hC.heap, hC.inv, hC.wok,
         .wrong ⟨_, rfl⟩, hC.stack, hD.2⟩
+  | srcQuiet hq hk =>
+    obtain ⟨x, hd, fits₂, e, h₂, hs⟩ := exec_quiet hwf h hq drawn
+    rw [hs]
+    exact Or.inr ⟨by simp [measure], Rel.of A X ⟨hC.world, hC.heap, hC.inv, hC.wok, hC.stack⟩
+      (.exec ⟨E, hB, hk, hS.bindSrc x hd⟩) (hD.sub fun _ h₃ => promLocs_dropSrc (hd := hd) h₃)⟩
+  | @tgtQuiet _ i₁ _ is₁ _ _ hq hk =>
+    obtain ⟨x, hd, fits₂, e, h₂, hs⟩ := exec_quiet hwf₁ h₁ hq drawn
+    have hlt : is₁.length < n := by rw [← hn]; exact Nat.lt_succ_self _
+    exact quiet_first hs (ih _ hlt (F := dropTgt i₁.dst F) h₂
+      ⟨hC.world, hC.heap, hC.inv, hC.wok, hC.stack⟩ (hD.sub fun _ h₃ => promLocs_dropTgt h₃)
+      ⟨E, hB, hk, hS.bindTgt x hd⟩ rfl)
   | @newKept _ d ty v u is _ _ _ hu hk =>
     simp only [exec, execCode, Core.refNew, Core.next]
     have hv : v < env.size := h.ready rfl

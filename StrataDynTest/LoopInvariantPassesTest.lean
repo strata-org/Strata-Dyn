@@ -47,7 +47,8 @@ cell's content.  Then two blocks that hold an invariant but head no loop: a join
 ref-to-reg extends with a cell's content, and a region's entry block, whose invariant ref-to-reg
 rewrites to read the cell's content.  Then two loops of a front end whose loops end with a
 completion, under its `CanonicalSpec`: one with a `break`, and one that no back edge reaches, whose
-record names its head.  Last, two tests run the same passes and print only whether case
+record names its head.  Then a loop whose counter cell has a `declareCell`, with a store in the
+loop's head.  Last, two tests run the same passes and print only whether case
 lowering (`CasesInput`) and demotion (`Demotable`) take the result.  Both take only bodies whose
 instructions have no regions, so neither takes a function with an invariant. -/
 
@@ -1474,6 +1475,98 @@ m.r: head head.0 with 1 invariants, preheader body.0, no latch -/
   }
 }
 " specOf
+
+/-! ## With declarations
+
+A `declareCell` states a claim about every value stored into its cell.  When ref-to-reg promotes
+the cell, each removed store gets a `declareValue` of the stored value at the store's place, so a
+store in a loop's head gives one after the head's invariants, and the invariants still lead the
+head. -/
+
+/-- info: -- canonical
+module m {
+  func @m.f(%n.0 : base.Int) -> base.Int {
+    entry.0(%n.0 : base.Int):
+      %c.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%c.0, "nonneg")
+      jump ^head.0()
+    head.0():
+      %inv.0 : base.Unit = base.loopInvariant {
+        inv.0():
+          %v.0 : base.Int = base.refGet[base.Int](%c.0)
+          %ok.0 : base.Bool = demo.ge(%v.0, 0)
+          ret(%ok.0)
+      }
+      %v.1 : base.Int = base.refGet[base.Int](%c.0)
+      %z.0 : base.Int = demo.add(%v.1, 0)
+      %u.1 : base.Unit = base.refSet[base.Int](%c.0, %z.0)
+      %k.0 : base.Bool = demo.lt(%z.0, %n.0)
+      branch(%k.0) ^body.0() ^done.0()
+    body.0():
+      %v.2 : base.Int = base.refGet[base.Int](%c.0)
+      %j.0 : base.Int = demo.add(%v.2, 1)
+      %u.0 : base.Unit = base.refSet[base.Int](%c.0, %j.0)
+      jump ^head.0()
+    done.0():
+      %v.3 : base.Int = base.refGet[base.Int](%c.0)
+      ret(%v.3)
+  }
+}
+-- ref-to-reg
+module m {
+  func @m.f(%n.0 : base.Int) -> base.Int {
+    entry.0(%n.0 : base.Int):
+      %c.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      jump ^head.0(0)
+    head.0(%c.6 : base.Int):
+      %inv.0 : base.Unit = base.loopInvariant {
+        inv.0():
+          %ok.0 : base.Bool = demo.ge(%c.6, 0)
+          ret(%ok.0)
+      }
+      %z.0 : base.Int = demo.add(%c.6, 0)
+      %decl.0 : base.Unit = base.declareValue[base.Int](%z.0, "nonneg")
+      %k.0 : base.Bool = demo.lt(%z.0, %n.0)
+      branch(%k.0) ^body.0() ^done.0()
+    body.0():
+      %j.0 : base.Int = demo.add(%z.0, 1)
+      %decl.1 : base.Unit = base.declareValue[base.Int](%j.0, "nonneg")
+      jump ^head.0(%j.0)
+    done.0():
+      ret(%z.0)
+  }
+}
+m.f: head head.0 with 1 invariants, preheader entry.0, latch body.0 -/
+#guard_msgs in
+#eval passes E "module m {
+  func @m.f(%n.0 : base.Int) -> base.Int {
+    entry.0(%n.0 : base.Int):
+      %c.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%c.0, \"nonneg\")
+      jump ^head.0()
+    head.0():
+      %inv.0 : base.Unit = base.loopInvariant {
+        inv.0():
+          %v.0 : base.Int = base.refGet[base.Int](%c.0)
+          %ok.0 : base.Bool = demo.ge(%v.0, 0)
+          ret(%ok.0)
+      }
+      %v.1 : base.Int = base.refGet[base.Int](%c.0)
+      %z.0 : base.Int = demo.add(%v.1, 0)
+      %u.1 : base.Unit = base.refSet[base.Int](%c.0, %z.0)
+      %k.0 : base.Bool = demo.lt(%z.0, %n.0)
+      branch(%k.0) ^body.0() ^done.0()
+    body.0():
+      %v.2 : base.Int = base.refGet[base.Int](%c.0)
+      %j.0 : base.Int = demo.add(%v.2, 1)
+      %u.0 : base.Unit = base.refSet[base.Int](%c.0, %j.0)
+      jump ^head.0()
+    done.0():
+      %v.3 : base.Int = base.refGet[base.Int](%c.0)
+      ret(%v.3)
+  }
+}
+"
 
 /-! ## Case lowering and demotion
 

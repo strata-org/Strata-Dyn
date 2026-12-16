@@ -333,8 +333,9 @@ namespace InsnDecl.Raw
 /-- An instruction is well formed when its parameter types, its return type if it has one and
 the signature of each region it takes are well-formed types, and its variadic's type and each
 entry of each successor's payload are well-formed types or lists, each in the scope of the
-variables the instruction binds; and when the names it binds (type parameters, arguments, the
-variadic, regions and successors) are pairwise distinct. -/
+variables the instruction binds; when the names it binds (type parameters, arguments, the
+variadic, regions and successors) are pairwise distinct; and when its verification mark is
+consistent (`verificationOk`). -/
 def WF (R : Name → Array Kind → Prop) (d : InsnDecl.Raw α) : Prop :=
   (∀ p ∈ d.argTypes, TypeExpr.WFType R d.scope p.type)
     ∧ (∀ v ∈ d.variadic, TypeExpr.WFRel R d.scope v.type)
@@ -342,16 +343,17 @@ def WF (R : Name → Array Kind → Prop) (d : InsnDecl.Raw α) : Prop :=
     ∧ (∀ r ∈ d.regions, r.type.WF R d.scope)
     ∧ (∀ s ∈ d.succs, ∀ t ∈ s.type, TypeExpr.WFRel R d.scope t)
     ∧ d.paramNames.Nodup
+    ∧ d.verificationOk = true
 
-/-- Build well-formedness from the six component obligations. -/
+/-- Build well-formedness from the seven component obligations. -/
 theorem wf_mk {R : Name → Array Kind → Prop} {d : InsnDecl.Raw α}
     (hargs : ∀ p ∈ d.argTypes, TypeExpr.WFType R d.scope p.type)
     (hvar : ∀ v ∈ d.variadic, TypeExpr.WFRel R d.scope v.type)
     (hret : ∀ t ∈ d.returnType, TypeExpr.WFType R d.scope t)
     (hregions : ∀ r ∈ d.regions, r.type.WF R d.scope)
     (hsuccs : ∀ s ∈ d.succs, ∀ t ∈ s.type, TypeExpr.WFRel R d.scope t)
-    (hnames : d.paramNames.Nodup) : WF R d :=
-  ⟨hargs, hvar, hret, hregions, hsuccs, hnames⟩
+    (hnames : d.paramNames.Nodup) (hver : d.verificationOk = true) : WF R d :=
+  ⟨hargs, hvar, hret, hregions, hsuccs, hnames, hver⟩
 
 /-- The argument types of a well-formed instruction are well formed. -/
 theorem wf_argTypes {R : Name → Array Kind → Prop} {d : InsnDecl.Raw α} (h : WF R d) :
@@ -378,7 +380,11 @@ theorem wf_succs {R : Name → Array Kind → Prop} {d : InsnDecl.Raw α} (h : W
 /-- No two of the type parameters, arguments, variadic, regions and successors of a
 well-formed instruction share a name. -/
 theorem wf_paramNames {R : Name → Array Kind → Prop} {d : InsnDecl.Raw α} (h : WF R d) :
-    d.paramNames.Nodup := h.2.2.2.2.2
+    d.paramNames.Nodup := h.2.2.2.2.2.1
+
+/-- The verification mark of a well-formed instruction is consistent. -/
+theorem wf_verificationOk {R : Name → Array Kind → Prop} {d : InsnDecl.Raw α} (h : WF R d) :
+    d.verificationOk = true := h.2.2.2.2.2.2
 
 /-- An instruction stays well formed when the resolver accepts more. -/
 theorem WF.mono {R R' : Name → Array Kind → Prop} {d : InsnDecl.Raw α}
@@ -1415,6 +1421,7 @@ def checkAt (env : Env.Raw α) (i : Nat) : Decl.Raw α → Bool
       && d.regions.all (fun r => r.type.checkAt env i d.scope)
       && d.succs.all (fun s => s.type.all (TypeExpr.Raw.checkAt env i d.scope))
       && decide d.paramNames.Nodup
+      && d.verificationOk
 
 /-- Soundness of `Decl.Raw.checkAt`: a declaration it accepts is well formed at
 position `i`. -/
@@ -1427,13 +1434,13 @@ theorem wf_of_checkAt {env : Env.Raw α} {i : Nat} {d : Decl.Raw α} (h : d.chec
   | insn ins =>
     simp only [checkAt, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem,
       Option.all_eq_true] at h
-    obtain ⟨⟨⟨⟨⟨hargs, hvar⟩, hret⟩, hregions⟩, hsuccs⟩, hnames⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨hargs, hvar⟩, hret⟩, hregions⟩, hsuccs⟩, hnames⟩, hver⟩ := h
     exact ⟨fun q hq => TypeExpr.Raw.wfType_of_checkTypeAt _ (hargs q hq),
       fun v hv => TypeExpr.Raw.wfRel_of_checkAt _ (hvar v (by simpa using hv)),
       fun t ht => TypeExpr.Raw.wfType_of_checkTypeAt _ (hret t (by simpa using ht)),
       fun r hr => RegionSig.Raw.wf_of_checkAt (hregions r hr),
       fun s hs t ht => TypeExpr.Raw.wfRel_of_checkAt _ (hsuccs s hs t ht),
-      of_decide_eq_true hnames⟩
+      of_decide_eq_true hnames, hver⟩
 
 end Decl.Raw
 
@@ -1801,7 +1808,8 @@ theorem checkAt_ctorDecl {env : Env.Raw α} {g : DataGroup α TypeExpr.Raw} {n p
   simp only [Decl.Raw.checkAt, DataGroup.ctorDecl, InsnDecl.Raw.scope, kinds_params,
     Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, Option.all_none]
   have hctors := h m hmm
-  refine ⟨⟨⟨⟨⟨fun q hq => ?_, ?_⟩, ?_⟩, by simp⟩, by simp⟩, ?_⟩
+  refine ⟨⟨⟨⟨⟨⟨fun q hq => ?_, ?_⟩, ?_⟩, by simp⟩, by simp⟩, ?_⟩,
+    by simp [InsnDecl.Raw.verificationOk]⟩
   · obtain ⟨⟨hk, hpay⟩, -⟩ := hctors c hcm q hq
     exact (Bool.and_eq_true _ _).mpr
       ⟨hk, TypeExpr.Raw.check_mono hRR _ (TypeExpr.Raw.check_of_checkPayload hNR _ hpay)⟩
@@ -1833,7 +1841,8 @@ theorem checkAt_caseDecl {env : Env.Raw α} {g : DataGroup α TypeExpr.Raw} {n p
   simp only [Decl.Raw.checkAt, DataGroup.caseDecl, InsnDecl.Raw.scope, kinds_params,
     Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, Option.all_none]
   have hctors := h m hmm
-  refine ⟨⟨⟨⟨⟨fun q hq => ?_, ?_⟩, by simp⟩, by simp⟩, fun s hs t ht => ?_⟩, ?_⟩
+  refine ⟨⟨⟨⟨⟨⟨fun q hq => ?_, ?_⟩, by simp⟩, by simp⟩, fun s hs t ht => ?_⟩, ?_⟩,
+    by simp [InsnDecl.Raw.verificationOk]⟩
   · obtain rfl : q = ⟨"scrutinee", .app m.name (TypeExpr.Raw.vars (TyParam.kinds m.params))⟩ := by
       simpa using hq
     exact checkTypeAt_self (hmem hm)

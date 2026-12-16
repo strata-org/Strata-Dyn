@@ -94,7 +94,8 @@ module that imports both keeps the first and records the second (`Registry`), an
     variable {σ : Type} [Store σ] [Decode σ] {ε : Eff} {E : Type} [Lang σ ε]
     ```
   * A rule's meaning is part of what the IR trusts, but the code that runs must be that meaning
-    ("Running as proved" below).  Registration checks a rule's shape only; `#dyn_sem_table`
+    ("Running as proved" below).  Registration checks a rule's shape, and that a verification instruction's rule
+    does nothing; `#dyn_sem_table`
     checks that its rules run as they are written, and `#dyn_check_rule` checks one rule.
 
   An instruction without regions or successors may also take a pure rule,
@@ -1684,6 +1685,21 @@ initialize registerBuiltinAttribute {
     if let some r := findSemRule? (← getEnv) key then
       throwError "{showEnvName o.envName} already has the rule {.ofConstName r.decl}"
     let r ← (checkSemRule o decl).run'
+    -- A verification instruction's rule does nothing, so that an execution-only pass may drop
+    -- the instruction: its body reduces to `Sem.ret ()`, whatever `Pure` instance it is
+    -- written with, or, for a pure rule, to `()`.
+    if o.verification then
+      let ok ← (do
+        let some (.defnInfo d) := (← getEnv).find? decl | return false
+        lambdaTelescope d.value fun _ body => do
+          let body ← whnf body
+          let isUnit (e : Expr) := e.isConstOf ``PUnit.unit || e.isConstOf ``Unit.unit
+          if r.pure then return isUnit body
+          return body.isAppOfArity ``Sem.ret 4 && isUnit (body.getArg! 3)).run'
+      unless ok do
+        throwError "{showEnvName o.envName} is a verification instruction, so its rule \
+          {.ofConstName decl} must do nothing: its body must reduce to `Sem.ret ()`, or to `()` \
+          for a pure rule"
     modifyEnv (semExt.addEntry · r)
 }
 

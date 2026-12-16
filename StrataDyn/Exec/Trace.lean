@@ -43,6 +43,8 @@ target only on those.
   oracles: for every target oracle, some source oracle.
 * `Silent`, `Diagram`, `simOfDiagram`: steps that change neither the world nor the number of
   choices, the step diagram of a translation that keeps both, and the `Trace.Sim` it gives.
+  `exec_keeps`: running an instruction or a terminator leads to a next state, with the same
+  world and number of choices.
 
 **Computing a run.**  The run under one oracle, `oracleRun`, is one of the runs; its
 configurations, `trace hwf oracle s h n` (`trace_succ`, `trace_add`), compute, and so does what
@@ -237,6 +239,18 @@ private def StepR.DrawnIs (d : Nat) : StepR m B → Prop
   | .next _ s _ => s.drawn = d
   | .final .. => True
 
+/-- The step leads to a next state, with the world `w` and `d` choices drawn. -/
+private def StepR.NextAt (w : M.W) (d : Nat) : StepR m B → Prop
+  | .next _ s _ => s.core.world = w ∧ s.drawn = d
+  | .final .. => False
+
+/-- A step that leads to a next state with `d` choices drawn has `drawn = d`. -/
+private theorem StepR.NextAt.drawnIs {e : StepR m B} {w : M.W} {d : Nat} (h : e.NextAt w d) :
+    e.DrawnIs d := by
+  cases e with
+  | next _ _ _ => exact h.2
+  | final _ _ _ _ => exact h.elim
+
 /-- Both outcomes of a cell check satisfy `P`. -/
 private theorem Heap.cell_rec {R : Type} {P : R → Prop} (heap : Heap M) (l : Nat) (t : Ty)
     {ok : (hl : l < heap.cells.size) → (heap.cells[l]'hl).1 = t → R} {bad : Unit → R}
@@ -263,22 +277,24 @@ private theorem LModule.callee_rec {R : Type} {P : R → Prop} (m : LModule M) (
     · exact hbad
   · exact hbad
 
-/-- A transfer keeps `drawn`. -/
-private theorem transfer_drawn (c : Core M) (n : Next M) (hn : NextOK m c.top n)
+/-- A transfer leads to a next state with `c`'s world and `d` choices drawn. -/
+private theorem transfer_nextAt (c : Core M) (n : Next M) (hn : NextOK m c.top n)
     (hK : ContsOK m B c.top.func.ret c.conts) (d : Nat) (ev : Event) :
-    (transfer c n hn hK d ev).DrawnIs d := by
-  cases n <;> rfl
+    (transfer c n hn hK d ev).NextAt c.world d := by
+  cases n <;> exact ⟨rfl, rfl⟩
 
-/-- Settling a rule's tree keeps `drawn`. -/
-private theorem settle_drawn (c : Core M) (i : Inst M) (hi : InstOK m c.top i)
+/-- Settling a rule's tree in `c`, with `d` choices drawn, leads to a next state with `c`'s world
+and `d` choices drawn. -/
+private theorem settle_nextAt (c : Core M) (i : Inst M) (hi : InstOK m c.top i)
     (hK : ContsOK m B c.top.func.ret c.conts) (d : Nat) (ev : Event) (t : i.Tree) :
-    (settle hwf c i hi hK d ev t).DrawnIs d := by
+    (settle hwf c i hi hK d ev t).NextAt c.world d := by
   unfold settle
   split
   all_goals first
-    | rfl
-    | (unfold transfer; split <;> rfl)
-    | (unfold visitCall; exact LModule.callee_rec _ _ _ _ _ _ (fun _ _ _ _ => rfl) rfl)
+    | exact ⟨rfl, rfl⟩
+    | exact transfer_nextAt _ _ _ _ _ _
+    | (unfold visitCall
+       exact LModule.callee_rec _ _ _ _ _ _ (fun _ _ _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩)
 
 /-- Answering a request other than a choice keeps `drawn`. -/
 private theorem serve_drawn (c : Core M) (i : Inst M) (t : i.Tree)
@@ -288,25 +304,33 @@ private theorem serve_drawn (c : Core M) (i : Inst M) (t : i.Tree)
   split
   · exact absurd rfl (ht _)
   all_goals first
-    | exact settle_drawn hwf _ _ _ _ _ _ _
-    | (split; exact settle_drawn hwf _ _ _ _ _ _ _)
-    | exact Heap.cell_rec _ _ _ (fun _ _ => settle_drawn hwf _ _ _ _ _ _ _) rfl
-    | exact LModule.callee_rec _ _ _ _ _ _ (fun _ _ _ _ => settle_drawn hwf _ _ _ _ _ _ _) rfl
+    | exact (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs
+    | (split; exact (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs)
+    | exact Heap.cell_rec _ _ _ (fun _ _ => (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs) rfl
+    | exact LModule.callee_rec _ _ _ _ _ _
+        (fun _ _ _ _ => (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs) rfl
 
-/-- Running an instruction or a terminator keeps `drawn`. -/
-private theorem exec_drawn (c : Core M) (h : CoreOK m B c) (d : Nat) :
-    (exec hwf c h d).DrawnIs d := by
-  unfold exec execCode
-  split
-  · unfold execTerm
+/-- **Running an instruction or a terminator leads to a next state, with the same world and
+number of choices drawn**: the machine answers a rule's request for a choice or the world at a
+later step. -/
+theorem exec_keeps (c : Core M) (h : CoreOK m B c) (d : Nat) :
+    ∃ e s h₁, exec hwf c h d = .next e s h₁ ∧ s.core.world = c.world ∧ s.drawn = d := by
+  have hk : (exec hwf c h d).NextAt c.world d := by
+    unfold exec execCode
     split
-    · exact transfer_drawn _ _ _ _ _ _
-    · exact settle_drawn hwf _ _ _ _ _ _ _
-  all_goals first
-    | rfl
-    | exact settle_drawn hwf _ _ _ _ _ _ _
-    | exact Heap.cell_rec _ _ _ (fun _ _ => rfl) rfl
-    | exact LModule.callee_rec _ _ _ _ _ _ (fun _ _ _ _ => rfl) rfl
+    · unfold execTerm
+      split
+      · exact transfer_nextAt _ _ _ _ _ _
+      · exact settle_nextAt hwf _ _ _ _ _ _ _
+    all_goals first
+      | exact ⟨rfl, rfl⟩
+      | exact settle_nextAt hwf _ _ _ _ _ _ _
+      | exact Heap.cell_rec _ _ _ (fun _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
+      | exact LModule.callee_rec _ _ _ _ _ _ (fun _ _ _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
+  revert hk
+  cases exec hwf c h d with
+  | next e s h₁ => exact fun hk => ⟨e, s, h₁, rfl, hk⟩
+  | final => exact False.elim
 
 /-- Leaving a frame keeps `drawn`. -/
 private theorem leave_drawn (c : Core M) (v : Dyn M.interp) (h : LeftOK m B c v) (d : Nat) :
@@ -315,7 +339,7 @@ private theorem leave_drawn (c : Core M) (v : Dyn M.interp) (h : LeftOK m B c v)
   split
   all_goals first
     | rfl
-    | exact settle_drawn hwf _ _ _ _ _ _ _
+    | exact (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs
 
 /-- A step that answers no choice keeps `drawn`. -/
 private theorem step_drawn {s : State M} (h : StateOK m B s) (hc : ¬ s.Chooses) (o : Nat → Nat) :
@@ -323,9 +347,13 @@ private theorem step_drawn {s : State M} (h : StateOK m B s) (hc : ¬ s.Chooses)
   obtain ⟨c, mode, d, p⟩ := s
   cases mode with
   | request i t => exact serve_drawn hwf c i t h d o fun k he => hc ⟨i, k, congrArg _ he⟩
-  | exec => exact exec_drawn hwf c h d
+  | exec =>
+    obtain ⟨_, _, _, he, -, hd⟩ := exec_keeps hwf c h d
+    show (exec hwf c h d).DrawnIs d
+    rw [he]
+    exact hd
   | ret v => exact leave_drawn hwf c v h d
-  | again r => exact settle_drawn hwf _ _ _ _ _ _ _
+  | again r => exact (settle_nextAt hwf _ _ _ _ _ _ _).drawnIs
   | jump to => rfl
   | call callee w => rfl
   | done r => trivial
@@ -344,7 +372,7 @@ theorem stepAdvance :
   rintro o ⟨⟨c, mode, d, p⟩, h⟩ c₁ hs
   by_cases hc : State.Chooses ⟨c, mode, d, p⟩
   · obtain ⟨i, k, rfl⟩ := hc
-    have := StepR.drawn_config (settle_drawn hwf c i h.1 h.2 (d + 1) _ _) hs
+    have := StepR.drawn_config (settle_nextAt hwf c i h.1 h.2 (d + 1) _ _).drawnIs hs
     exact ⟨Nat.le_trans (Nat.le_succ d) (Nat.le_of_eq this.symm),
       fun he => absurd (he.symm.trans this) (Nat.succ_ne_self d).symm⟩
   · exact ⟨Nat.le_of_eq (StepR.drawn_config (step_drawn hwf h hc o) hs).symm,

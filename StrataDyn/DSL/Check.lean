@@ -92,6 +92,10 @@ structure OpD where
   c : Common
   /-- Its effect: the keyword's, or `writes` without one. -/
   effect : Strata.Dyn.Effect
+  /-- Whether `verification` marks it. -/
+  verification : Bool := false
+  /-- Whether `verification whenRun` marks it: its claim is a when-run claim. -/
+  whenRun : Bool := false
   terminal : Bool
   /-- Name, syntax, kind. -/
   typeParams : Array (String × Syntax × Kind)
@@ -301,7 +305,8 @@ partial def collectDecl (d : TSyntax `dynDecl) (group? : Option (IO.Ref (Array T
     let c ← declare envShort ancestorNames reserved s n (readAs as?) doc?
       (generated := if params.isEmpty then [n.getId ++ `con] else [])
     modify (·.push (.abbrev { c, params, body }))
-  | `(dynDecl| $[$doc?:docComment]? $[$eff?:dynEffect]? $[$term?:dynTerminal]? insn
+  | `(dynDecl| $[$doc?:docComment]? $[$eff?:dynEffect]? $[$ver?:dynVerification]?
+        $[$term?:dynTerminal]? insn
         $n:ident $[$as?:dynAs]? $[$tps?:dynInsnParams]? $bs:dynBinder* $[: $ret?]?) =>
     let c ← declare envShort ancestorNames reserved s n (readAs as?) doc?
       (generated := opGenerated n.getId)
@@ -311,8 +316,17 @@ partial def collectDecl (d : TSyntax `dynDecl) (group? : Option (IO.Ref (Array T
     | none, none => err n s!"`{showName n.getId}` needs a result type `: τ`"
     | _, _ => pure ()
     let effect := readEffect eff?
-    modify (·.push (.op { c, effect, terminal := term?.isSome, typeParams, binders := bs,
-                          ret := ret? }))
+    if let some v := ver? then
+      let regionsOrSuccs := bs.any fun b =>
+        b.raw.isOfKind ``binderRegions || b.raw.isOfKind ``binderSuccs
+      if effect != .pure || term?.isSome || regionsOrSuccs then
+        err v "a verification instruction is `pure`, not terminal, and has no regions or \
+          successors"
+    let whenRun := ver?.any fun v => match v with
+      | `(dynVerification| verification whenRun) => true
+      | _ => false
+    modify (·.push (.op { c, effect, verification := ver?.isSome, whenRun, terminal := term?.isSome,
+                          typeParams, binders := bs, ret := ret? }))
   | `(dynDecl| namespace $n:ident) =>
     modify fun st =>
       { st with frames := st.frames.push { name := n.getId, ref := n, opens := #[] } }
@@ -898,7 +912,7 @@ def ROp.info (envNs : Name) (kind : OpKind) (r : ROp) : OpInfo :=
   { envName := r.d.c.envName, owner := envNs, lean := r.d.c.lean, kind,
     typeParams := r.d.typeParams.map fun (x, _, k) => (x, k), args := r.args,
     variadic := r.variadic, regions := r.regions, succs := r.succs, ret := r.ret,
-    doc := r.d.c.doc?.map (·.getDocString) }
+    doc := r.d.c.doc?.map (·.getDocString), verification := r.d.verification }
 
 /-- What the block records: its types, and its instructions with their signatures, in
 declaration order.  A datatype group's constructors come before its case instructions, as

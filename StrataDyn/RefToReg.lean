@@ -16,13 +16,29 @@ set_option autoImplicit false
 /-!
 # Ref-to-reg: promoting cells to values
 
-A cell made by `base.refNew` whose register is used only as the cell operand of `base.refGet`
-and `base.refSet`, and whose content is known at each of its reads, is *promoted*: each
-`refGet` of it is removed and its uses use the value that holds the cell's content there, and
-each `refSet` of it is removed.  Where edges with
+A cell made by `base.refNew` whose register is used only as the cell operand of `base.refGet`,
+`base.refSet` and `base.declareCell`, and whose content is known at each of its reads, is
+*promoted*: each `refGet` of it is removed and its uses use the value that holds the cell's
+content there, and each `refSet` of it is removed.  Where edges with
 different contents meet, the target block takes the content as a new parameter, and each edge
 passes it.  The `refNew` stays, with its result unused, so the heap's cells keep their
 numbering.
+
+A `declareCell` states a claim about every value stored into its cell.  When the cell is
+promoted, its stores go, so the claim moves onto the stored values: at each removed `refSet`,
+one `declareValue` of the stored value per claim text of the cell's `declareCell`s, in the order
+`bodyBlocks` lists them (each block's instructions before the blocks of their regions), each with
+its own copy of the claim's string constant, since the original need not dominate every store
+(`Plan.decls`).  A second `declareCell` of the cell with the same text states nothing new about
+the stored values, so only the first of each text is copied (`dedupClaims`).  The `declareCell`s
+go, and so do their claims' constants that nothing else uses.  For example,
+
+```
+%c = base.refNew[base.Int](0)                     %c = base.refNew[base.Int](0)
+base.declareCell[base.Int](%c, "int")      ⟶    base.declareValue[base.Int](%zero, "int")
+base.refSet[base.Int](%c, %zero)                  base.declareValue[base.Int](%a, "int")
+base.refSet[base.Int](%c, %a)
+```
 
 The pass reads and rewrites only a function's body (`bodyBlocks`).  The function's parameters,
 its contract and its extern flag stay, so an extern function, which has no body, stays as it is.
@@ -65,12 +81,13 @@ variable {env : Env Unit} [base ≼ env] {α : Type}
 
 /-! ## The cell operations -/
 
-/-- A base cell operation: `cell := refNew init`, `result := refGet cell`, or
-`result := refSet cell value`. -/
+/-- A base cell operation: `cell := refNew init`, `result := refGet cell`,
+`result := refSet cell value`, or `result := declareCell cell claim`. -/
 inductive CellOp where
   | new (cell init : ValId)
   | get (result cell : ValId)
   | set (result cell value : ValId)
+  | declare (result cell claim : ValId)
 deriving DecidableEq, Repr
 
 /-- Which base cell operation `i` is, if any.  An instruction reference is a name with a proof
@@ -92,6 +109,10 @@ its operands escape. -/
       match args.toList with
       | [c, v] => some (.set d.id c v)
       | _ => none
+    else if r.name == (Base.declareCell.ref (e := env)).name then
+      match args.toList with
+      | [c, s] => some (.declare d.id c s)
+      | _ => none
     else none
   | .const .. => none
 
@@ -109,11 +130,12 @@ The pass reads and rewrites only these: a contract's regions stay as they are. -
   t.args.toList ++ t.succs.toList.flatMap (·.args.toList)
 
 /-- The uses of `i` that let a cell escape: all of them, except the cell operand of a
-`refGet` or a `refSet`. -/
+`refGet`, a `refSet` or a `declareCell`. -/
 @[expose] def escapingUses (i : Instruction env α) : List ValId :=
   match cellOp? i with
   | some (.get _ _) => []
   | some (.set _ _ v) => [v]
+  | some (.declare _ _ s) => [s]
   | _ => instrUses i
 
 /-- The cells that the `refSet`s of `bs` write. -/
@@ -132,7 +154,9 @@ The pass reads and rewrites only these: a contract's regions stay as they are. -
   writesIn t.nestedBlocks
 
 /-- The cells of `fn`'s body that may be promoted: results of `refNew` used only as the cell
-operand of `refGet` and `refSet`, whose `refSet`s' results have no use. -/
+operand of `refGet`, `refSet` and `declareCell`, whose `refSet`s' and `declareCell`s' results
+have no use, and each of whose `declareCell`s has a string constant of the body as its claim,
+which the rewrite copies to each store (`Plan.decls`). -/
 @[expose] def candidates (fn : Func env α) : List ValId :=
   let bs := bodyBlocks fn
   let instrs := bs.flatMap (·.instrs.toList)
@@ -140,10 +164,16 @@ operand of `refGet` and `refSet`, whose `refSet`s' results have no use. -/
     (instrs.flatMap escapingUses ++ bs.flatMap (termUses ·.term)).foldl (·.insert ·) {}
   let uses : Std.HashSet ValId :=
     (instrs.flatMap instrUses ++ bs.flatMap (termUses ·.term)).foldl (·.insert ·) {}
-  -- The cells with a `refSet` whose result is used.
+  let strs : Std.HashSet ValId := instrs.foldl (init := {}) fun m i =>
+    match i with
+    | .const _ d (.str _) => m.insert d.id
+    | _ => m
+  -- The cells with a `refSet` or a `declareCell` whose result is used, or a `declareCell`
+  -- whose claim is not a string constant.
   let usedSets : Std.HashSet ValId := instrs.foldl (init := {}) fun m i =>
     match cellOp? i with
     | some (.set d c _) => if uses.contains d then m.insert c else m
+    | some (.declare d c s) => if uses.contains d || !strs.contains s then m.insert c else m
     | _ => m
   instrs.filterMap fun i =>
     match cellOp? i with
@@ -226,6 +256,152 @@ variable (P : Plan env)
   (P.view {}).step m i
 
 end Plan
+
+/-! ## The declarations of promoted cells
+
+The definitions below compute the declarations that the rewrite puts in place of each removed
+`refSet` of a declared cell, and the claim constants that it removes, as the module header
+describes.  With `dedupClaims`, a cell with `k` `declareCell`s of `d` texts and `s` `refSet`s
+gets `d·s` `declareValue`s, not `k·s`.  A `declareValue` carries the annotation of the first
+`declareCell` of its text, so its source range is that declaration's, though it sits where the
+`refSet` was. -/
+
+/-- A `declareCell` of a promoted cell, as the rewrite copies it to each store: its
+annotation, its claim's text, the types of its claim and its result, and its type argument. -/
+structure Claim (env : Env Unit) [base ≼ env] (α : Type) where
+  info : α
+  text : String
+  strType : TypeExpr env
+  unitType : TypeExpr env
+  typeArgs : TypeArgs env (Base.declareValue.sig (e := env)).scope
+
+/-- The declarations of a store of `v`, for the claims `cs`, in order: for each, a string
+constant of its claim and a `declareValue` of `v` with it, with the ids `k`, `k + 1`, then
+`k + 2`, `k + 3`, and so on. -/
+@[expose] def claimInstrs (v : ValId) : Nat → List (Claim env α) → List (Instruction env α)
+  | _, [] => []
+  | k, cl :: cs =>
+    .const cl.info ⟨⟨k⟩, cl.strType⟩ (.str cl.text) ::
+      .apply cl.info ⟨⟨k + 1⟩, cl.unitType⟩ (Base.declareValue.ref (e := env)) cl.typeArgs
+        #[v, ⟨k⟩] #[] #[] ::
+      claimInstrs v (k + 2) cs
+
+/-- The declarations the rewrite emits and removes for a plan: for each removed `refSet` of a
+declared cell, by its result, the stored value, the first id of its declarations and the
+cell's claims; the claim constants that only removed `declareCell`s use; and the names of the
+new values, which get the ids from `start` on. -/
+structure Decls (env : Env Unit) [base ≼ env] (α : Type) where
+  stores : Std.HashMap ValId (ValId × Nat × List (Claim env α)) := {}
+  removed : Std.HashSet ValId := {}
+  start : Nat := 0
+  names : Array Name := #[]
+
+/-- What the rewrite emits in place of `i`, if it removes it: the declarations of a store of a
+declared cell. -/
+@[expose] def Decls.extra (D : Decls env α) (i : Instruction env α) : List (Instruction env α) :=
+  match cellOp? i with
+  | some (.set d _ _) =>
+    match D.stores.get? d with
+    | some (v, k, cs) => claimInstrs v k cs
+    | none => []
+  | _ => []
+
+/-- Whether `i` is a claim constant that only removed `declareCell`s use, which the rewrite
+removes. -/
+@[expose] def Decls.drops (D : Decls env α) : Instruction env α → Bool
+  | .const _ d _ => D.removed.contains d.id
+  | .apply .. => false
+
+/-- One step of `dedupClaims`, from the claims kept so far and the set of their texts: `cl` is
+kept, and its text added, unless a kept claim has its text. -/
+@[expose] def dedupClaimsStep (st : Array (Claim env α) × Std.HashSet String) (cl : Claim env α) :
+    Array (Claim env α) × Std.HashSet String :=
+  if st.2.contains cl.text then st else (st.1.push cl, st.2.insert cl.text)
+
+/-- The first claim of each text of `cs`, in order.  One pass, with a hash set of the texts
+kept so far, so its time is about the length of `cs`. -/
+@[expose] def dedupClaims (cs : List (Claim env α)) : List (Claim env α) :=
+  (cs.foldl dedupClaimsStep (#[], {})).1.toList
+
+/-- Every `declareCell` of `P`'s promoted cells in `fn`'s body, each cell's in the order
+`bodyBlocks` lists them; or why one can't be copied. -/
+@[expose] def Plan.allClaims (P : Plan env) (fn : Func env α) :
+    Except String (Std.HashMap ValId (Array (Claim env α))) := do
+  let instrs := (bodyBlocks fn).flatMap (·.instrs.toList)
+  let strs : Std.HashMap ValId (String × TypeExpr env) := instrs.foldl (init := {}) fun m i =>
+    match i with
+    | .const _ d (.str t) => m.insert d.id (t, d.type)
+    | _ => m
+  instrs.foldlM (init := {}) fun m i =>
+    match i, cellOp? i with
+    | .apply info d (isig := isig) _ ta _ _ _, some (.declare _ c s) =>
+      if !P.promoted.contains c then pure m else
+      if h : isig.scope = (Base.declareValue.sig (e := env)).scope then
+        match strs.get? s with
+        | some (text, strType) =>
+          pure (m.insert c ((m.getD c #[]).push
+            { info, text, strType, unitType := d.type, typeArgs := h ▸ ta }))
+        | none => throw "a promoted cell's declaration has no string constant as its claim"
+      else throw "a promoted cell's declaration has an unexpected type argument"
+    | _, _ => pure m
+
+/-- The claims that the rewrite copies to each store of `P`'s promoted cells in `fn`'s body: of
+each cell's `declareCell`s (`Plan.allClaims`), the first of each text, in order (`dedupClaims`);
+or why one can't be copied. -/
+@[expose] def Plan.claims (P : Plan env) (fn : Func env α) :
+    Except String (Std.HashMap ValId (Array (Claim env α))) :=
+  (fun m => m.map fun _ cs => (dedupClaims cs.toList).toArray) <$> P.allClaims fn
+
+/-- The declarations of the stores among `is`, by the result of each `refSet` of a cell with
+claims in `claims`: the stored value, the first id of its declarations, and the cell's claims.
+The first such store's declarations start at `k`, and each later store's start two ids per claim
+after the previous store's. -/
+@[expose] def storeDecls (claims : Std.HashMap ValId (Array (Claim env α))) :
+    Nat → List (Instruction env α) → Std.HashMap ValId (ValId × Nat × List (Claim env α))
+  | _, [] => {}
+  | k, i :: is =>
+    match cellOp? i with
+    | some (.set d c v) =>
+      match claims.get? c with
+      | some cs => (storeDecls claims (k + 2 * cs.size) is).insert d (v, k, cs.toList)
+      | none => storeDecls claims k is
+    | _ => storeDecls claims k is
+
+/-- The declarations of `P`'s rewrite of `fn`, with new ids from `start` on, and names `claim`
+and `decl` with suffixes after those of `names`, the function's names with the plan's new
+parameters'.  A plan whose claims can't be copied, which the check rejects, gets none. -/
+@[expose] def Plan.decls (P : Plan env) (fn : Func env α) (start : Nat) (names : Array Name) :
+    Decls env α := Id.run do
+  let claims := (P.claims fn).toOption.getD {}
+  if claims.isEmpty then return { start }
+  let bs := bodyBlocks fn
+  let instrs := bs.flatMap (·.instrs.toList)
+  let stores := storeDecls claims start instrs
+  -- The names, in the order of the ids: two per claim of each store, in the order of `instrs`.
+  let (newNames, _) :=
+    instrs.foldl (init := ((#[] : Array Name), Suffixes.of names)) fun (ns, sfx) i =>
+      match cellOp? i with
+      | some (.set _ c _) =>
+        match claims.get? c with
+        | some cs =>
+          cs.foldl (init := (ns, sfx)) fun (ns, sfx) _ =>
+            let (cn, sfx) := sfx.fresh (Name.str .base "claim")
+            let (dn, sfx) := sfx.fresh (Name.str .base "decl")
+            ((ns.push cn).push dn, sfx)
+        | none => (ns, sfx)
+      | _ => (ns, sfx)
+  -- The claim constants that only the promoted cells' `declareCell`s use.
+  let decls : List (ValId × ValId) := instrs.filterMap fun i =>
+    match cellOp? i with
+    | some (.declare d c s) => if P.promoted.contains c then some (d, s) else none
+    | _ => none
+  let declIds : Std.HashSet ValId := decls.foldl (fun m (d, _) => m.insert d) {}
+  let otherUses : Std.HashSet ValId :=
+    ((instrs.filter (!declIds.contains ·.result.id)).flatMap instrUses ++
+      bs.flatMap (termUses ·.term)).foldl (·.insert ·) {}
+  let removed := decls.foldl (init := {}) fun m (_, s) =>
+    if otherUses.contains s then m else m.insert s
+  return { stores, removed, start, names := newNames }
 
 /-! ## The walk -/
 
@@ -595,7 +771,8 @@ expects. -/
       | _ => true),
    ("each block's new cells change there", P.blocks.toList.all fun (l, bp) =>
       let ch := S.changed.getD l {}
-      bp.carried.all (ch.contains ·.1) && bp.fixed.all (ch.contains ·.1))]
+      bp.carried.all (ch.contains ·.1) && bp.fixed.all (ch.contains ·.1)),
+   ("the promoted cells' declarations can be copied", (P.claims fn).isOk)]
 
 /-- Whether the plan meets every rule for `fn`. -/
 @[expose] def check (S : Starts) (fn : Func env α) : Bool := (P.rules S fn).all (·.2)
@@ -616,54 +793,58 @@ inserted. -/
   let bp := P.block k.label
   { k with args := insertAt k.args bp.ins (bp.carried.map fun (c, _) => m.getD c c) }
 
-/-- Whether `i` is a read or a write of a promoted cell, which the rewrite removes. -/
+/-- Whether `i` is a read, a write or a declaration of a promoted cell, which the rewrite
+removes. -/
 @[expose] def drops (P : Plan env) (i : Instruction env α) : Bool :=
   match cellOp? i with
-  | some (.get _ c) | some (.set _ c _) => P.promoted.contains c
+  | some (.get _ c) | some (.set _ c _) | some (.declare _ c _) => P.promoted.contains c
   | _ => false
 
 end Plan
 
 mutual
 
-/-- `is` rewritten, from the content map `m` before them. -/
-@[expose] def applyInstrs (P : Plan env) (S : Std.HashMap Label CMap) :
+/-- `is` rewritten, from the content map `m` before them: a removed store of a declared cell
+becomes its declarations (`Decls.extra`). -/
+@[expose] def applyInstrs (P : Plan env) (S : Std.HashMap Label CMap) (D : Decls env α) :
     CMap → List (Instruction env α) → List (Instruction env α)
   | _, [] => []
   | m, i :: is =>
-    let rest := applyInstrs P S (P.step m i) is
-    if P.drops i then rest else applyInstr P S (m.drop (instrWrites i)) i :: rest
+    let rest := applyInstrs P S D (P.step m i) is
+    if P.drops i then D.extra i ++ rest
+    else if D.drops i then rest
+    else applyInstr P S D (m.drop (instrWrites i)) i :: rest
 
 /-- `i` rewritten, its edges and regions leaving or entered where the content map is `m`. -/
-@[expose] def applyInstr (P : Plan env) (S : Std.HashMap Label CMap) (m : CMap) :
+@[expose] def applyInstr (P : Plan env) (S : Std.HashMap Label CMap) (D : Decls env α) (m : CMap) :
     Instruction env α → Instruction env α
   | .const info d c => .const info d c
   | .apply info d r typeArgs args succs ⟨regions⟩ =>
-    .apply info d r typeArgs args (succs.map (P.edge m)) ⟨applyRegions P S m regions⟩
+    .apply info d r typeArgs args (succs.map (P.edge m)) ⟨applyRegions P S D m regions⟩
 
 /-- `t` rewritten, its edges and regions leaving or entered where the content map is `m`. -/
-@[expose] def applyTerm (P : Plan env) (S : Std.HashMap Label CMap) (m : CMap) :
+@[expose] def applyTerm (P : Plan env) (S : Std.HashMap Label CMap) (D : Decls env α) (m : CMap) :
     Terminator env α → Terminator env α
   | .apply info r typeArgs args succs ⟨regions⟩ =>
-    .apply info r typeArgs args (succs.map (P.edge m)) ⟨applyRegions P S m regions⟩
+    .apply info r typeArgs args (succs.map (P.edge m)) ⟨applyRegions P S D m regions⟩
 
 /-- Regions rewritten, each entered with `m`. -/
-@[expose] def applyRegions (P : Plan env) (S : Std.HashMap Label CMap) (m : CMap) :
+@[expose] def applyRegions (P : Plan env) (S : Std.HashMap Label CMap) (D : Decls env α) (m : CMap) :
     List (Region env α) → List (Region env α)
   | [] => []
-  | ⟨⟨blocks⟩⟩ :: rs => ⟨⟨applyBody P S (some m) blocks⟩⟩ :: applyRegions P S m rs
+  | ⟨⟨blocks⟩⟩ :: rs => ⟨⟨applyBody P S D (some m) blocks⟩⟩ :: applyRegions P S D m rs
 
 /-- A body's blocks rewritten: each takes its new parameters, the first entered with `entry`
 if given. -/
-@[expose] def applyBody (P : Plan env) (S : Std.HashMap Label CMap) :
+@[expose] def applyBody (P : Plan env) (S : Std.HashMap Label CMap) (D : Decls env α) :
     Option CMap → List (Block env α) → List (Block env α)
   | _, [] => []
   | entry, ⟨l, ps, ⟨instrs⟩, t, info⟩ :: bs =>
     let m₀ := entry.getD ((P.view S).entryMap l)
     let bp := P.block l
     let mt := (instrs.foldl P.step m₀).drop (termWrites t)
-    ⟨l, insertAt ps bp.ins (bp.carried.map (·.2)), ⟨applyInstrs P S m₀ instrs⟩, applyTerm P S mt t,
-      info⟩ :: applyBody P S none bs
+    ⟨l, insertAt ps bp.ins (bp.carried.map (·.2)), ⟨applyInstrs P S D m₀ instrs⟩, applyTerm P S D mt t,
+      info⟩ :: applyBody P S D none bs
 
 end
 
@@ -679,10 +860,17 @@ left out. -/
   let base := fn.names ++ Array.replicate (size - fn.names.size) Name.base
   names.foldl (fun a (v, n) => a.setIfInBounds v.id n) base
 
-/-- `fn` rewritten by the plan, with the start maps `S` (`Plan.starts`). -/
+/-- `fn` rewritten by the plan, with the start maps `S` (`Plan.starts`), its declarations'
+new values after every id of `fn` and of the new parameters (`Plan.decls`). -/
 @[expose] def apply (P : Plan env) (S : Std.HashMap Label CMap) (fn : Func env α) : Func env α :=
+  let names := P.newNames fn
+  let carried := P.blocks.fold (init := 0) fun n _ bp =>
+    bp.carried.foldl (fun n (_, d) => max n (d.id.id + 1)) n
+  let D := P.decls fn (max (max (ValDecl.idBound fn.defs) names.size) carried) names
   Func.mapUses P.sub
-    { fn with blocks := ⟨applyBody P S (some {}) fn.blocks.toList⟩, names := P.newNames fn }
+    { fn with blocks := ⟨applyBody P S D (some {}) fn.blocks.toList⟩,
+              names := if D.names.isEmpty then names
+                else names ++ Array.replicate (D.start - names.size) Name.base ++ D.names }
 
 end Plan
 
@@ -959,6 +1147,7 @@ where
 /-- The plan for `fn`, with its own tree parents; for tests and tools. -/
 @[expose] def planOf (fn : Func env α) : Except String (Plan env) := do
   plan (← trees fn) fn
+
 
 /-- `fn` rewritten by `P`, with the start maps that the check computes; for tests and tools. -/
 @[expose] def Plan.applyFor (P : Plan env) (fn : Func env α) : Except String (Func env α) := do

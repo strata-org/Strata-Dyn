@@ -59,6 +59,11 @@ syntax dynTerminal := &"terminal"
 `writes`.  Without one, it is `writes`. -/
 syntax dynEffect := &"pure" <|> &"reads" <|> &"calls" <|> &"writes"
 
+/-- `verification`: the instruction has no run-time effect and states a claim for
+verification, a whole-run claim; `verification whenRun` marks a when-run claim
+(`docs/Dyn.md` §1). -/
+syntax dynVerification := &"verification" (&"whenRun")?
+
 /-- A type parameter of a `type` or `data`: `(+a)` is positive, `(a)` is not.  `(a : list)`
 ranges over lists of types. -/
 syntax dynTyParam := "(" ("+")? ident (" : " &"list")? ")"
@@ -91,7 +96,7 @@ syntax dynInsnParams := "[" (ident <|> dynListParams)+ "]"
 primitive instruction.  A `terminal insn` has no result type.  The grammar makes it optional
 for both; the elaborator demands it of exactly the non-terminal ones.  An effect comes first:
 `pure insn`, `pure terminal insn`. -/
-syntax (name := declInsn) (docComment)? (dynEffect)? (dynTerminal)? &"insn" ident
+syntax (name := declInsn) (docComment)? (dynEffect)? (dynVerification)? (dynTerminal)? &"insn" ident
   (dynAs)? (dynInsnParams)? dynBinder* (" : " dynTy)? : dynDecl
 /-- `def`: a defined instruction.  Reserved: it parses, and the elaborator rejects it. -/
 syntax (name := declDef) (docComment)? "def " ident (dynAs)? (dynInsnParams)?

@@ -5,6 +5,7 @@
 -/
 module
 public import StrataDyn.RefToRegSound.Facts
+public import StrataDyn.Exec.Effects
 
 set_option autoImplicit false
 
@@ -17,6 +18,10 @@ that hold where they start.  It is the shape of what ref-to-reg does to a block:
 * a `refGet` of a promoted cell is removed, and the value that holds the cell's content stands for
   its result (`getProm`); a `refSet` of a promoted cell is removed, and its value becomes the
   cell's content (`setProm`);
+* an instruction that only binds its result (`QuietInsn`: a constant, or a rule whose tree
+  returns at once on every operand list) may be removed from the source (`srcQuiet`) or added to
+  the target (`tgtQuiet`); the facts after it say nothing of its result.  This is how ref-to-reg
+  removes the declarations of a promoted cell and adds declarations of the values stored into it;
 * a `refNew` stays, and its cell is promoted (`newProm`) or not (`newKept`); a `refGet` or
   `refSet` of a cell that is not promoted stays, its cell operand replaced by a target value that
   holds the source's (`getKept`, `setKept`);
@@ -32,9 +37,9 @@ are established from those, with the promotion of the cells in `Wr` only (`regFa
 the operation, the code reads a cell of `Wr` only after a new `setProm` writes it: this is
 restrictive, not unsound.
 
-Each step's facts are those before it without what it rebinds (`after`, `dropSrc`, `dropCell`),
-with what it establishes; so no fact about a value outlives the value, which is what SSA
-dominance gives ref-to-reg, and the certificate does not need dominance.
+Each step's facts are those before it without what it rebinds (`after`, `dropSrc`, `dropTgt`,
+`dropCell`), with what it establishes; so no fact about a value outlives the value, which is
+what SSA dominance gives ref-to-reg, and the certificate does not need dominance.
 
 A certificate is relative to a `CertEnv`: the two modules, a condition `R`/`RT` on each source
 instruction and terminator, and each region's entry facts by block.  `ModOK` certifies a module
@@ -136,6 +141,15 @@ inductive TermOK (E : Nat → List Fact) (g g₁ : LBody M) (F : List Fact) : LT
       TermOK E g g₁ F (.sem op rs ps re f regs succs)
         (.sem op rs ps { re with args := args₁ } f regs succs₁)
 
+/-- Running `i` only binds its result, whatever its operands hold: `i` is a constant, or a rule
+whose tree returns at once on every operand list, with no successors and no regions.  Such an
+instruction writes no cell, makes no choice, leaves the world alone and does not fail. -/
+def QuietInsn : LInsn M → Prop
+  | .const .. => True
+  | .sem _ _ _ _ _ re f regs succs =>
+    Effects.FnAll (fun t => ∃ x, t = .ret x) re.ts f ∧ regs = [] ∧ succs = []
+  | _ => False
+
 /-- The rest of a target block promotes the rest of a source block, from facts `F`. -/
 inductive CodeOK (E : Nat → List Fact) (g g₁ : LBody M) :
     List Fact → List (LInsn M) → LTerm M → List (LInsn M) → LTerm M → Prop
@@ -148,6 +162,12 @@ inductive CodeOK (E : Nat → List Fact) (g g₁ : LBody M) :
       {t t₁ : LTerm M} : Fact.prom c ∈ F → Fact.eq u v ∈ F → d ≠ c →
       CodeOK E g g₁ (.cell u c :: dropSrc d (dropCell c F)) is t is₁ t₁ →
       CodeOK E g g₁ F (.refSet d ty c v :: is) t is₁ t₁
+  | srcQuiet {F : List Fact} {i : LInsn M} {is is₁ : List (LInsn M)} {t t₁ : LTerm M} :
+      QuietInsn i → CodeOK E g g₁ (dropSrc i.dst F) is t is₁ t₁ →
+      CodeOK E g g₁ F (i :: is) t is₁ t₁
+  | tgtQuiet {F : List Fact} {i₁ : LInsn M} {is is₁ : List (LInsn M)} {t t₁ : LTerm M} :
+      QuietInsn i₁ → CodeOK E g g₁ (dropTgt i₁.dst F) is t is₁ t₁ →
+      CodeOK E g g₁ F is t (i₁ :: is₁) t₁
   | newProm {F : List Fact} {d : Nat} {ty : Ty} {v u : Nat} {is is₁ : List (LInsn M)}
       {t t₁ : LTerm M} : Fact.eq u v ∈ F → u ≠ d →
       CodeOK E g g₁ (.cell u d :: .prom d :: dropTgt d (dropSrc d F)) is t is₁ t₁ →
@@ -245,6 +265,8 @@ theorem CodeOK.withRules {E : Nat → List Fact} {g g₁ : LBody M} {F : List Fa
   | getProm hu _ ih => exact .getProm hu (ih (fun i hi => hc i (List.mem_cons_of_mem _ hi)) ht)
   | setProm hp hu hdc _ ih =>
     exact .setProm hp hu hdc (ih (fun i hi => hc i (List.mem_cons_of_mem _ hi)) ht)
+  | srcQuiet hq _ ih => exact .srcQuiet hq (ih (fun i hi => hc i (List.mem_cons_of_mem _ hi)) ht)
+  | tgtQuiet hq _ ih => exact .tgtQuiet hq (ih hc ht)
   | newProm hu hud _ ih =>
     exact .newProm hu hud (ih (fun i hi => hc i (List.mem_cons_of_mem _ hi)) ht)
   | newKept hu _ ih => exact .newKept hu (ih (fun i hi => hc i (List.mem_cons_of_mem _ hi)) ht)

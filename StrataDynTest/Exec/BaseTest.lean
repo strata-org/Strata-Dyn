@@ -26,7 +26,8 @@ set_option autoImplicit false
 rules.  The base's own table, `BaseSem`, runs programs that use nothing but the base: its
 control flow through `Terminator.ret`, `.jump`, `.branch` and `.unreachable`, `Except` and
 `Unit` and their case instructions, cells, and calls through typed code pointers.  `base.cellLoc`
-stops with a gap.  A run ignores a function's contract and the module's ghosts, skips its loop
+stops with a gap, and the verification instructions `base.declareCell` and `base.declareValue`
+do nothing.  A run ignores a function's contract and the module's ghosts, skips its loop
 invariants without running their regions, and rejects a module with an extern function.
 -/
 
@@ -324,5 +325,24 @@ private def oldInvariantText : String := "module m {
 /-- info: invalid: m.e: an extern function does not run yet -/
 #guard_msgs in
 #eval runMain externText
+
+/-- A module whose `@m.main` declares a cell and a value: both declarations do nothing, so it
+returns what it stores. -/
+private def declText : String := "module m {
+  func @m.main() -> base.Int {
+    entry.0():
+      %x.0 : base.Ref(base.Int) = base.refNew[base.Int](0)
+      %d.0 : base.Unit = base.declareCell[base.Int](%x.0, \"int\")
+      %u.0 : base.Unit = base.refSet[base.Int](%x.0, 5)
+      %v.0 : base.Unit = base.declareValue[base.Int](5, \"int\")
+      %r.0 : base.Int = base.refGet[base.Int](%x.0)
+      ret(%r.0)
+  }
+}
+"
+
+/-- info: some 5 -/
+#guard_msgs in
+#eval runMain declText
 
 end Strata.Dyn.ExecTest.BaseTest

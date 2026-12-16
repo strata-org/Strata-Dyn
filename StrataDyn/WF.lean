@@ -465,6 +465,19 @@ regions. -/
 
 end
 
+/-- Whether the instruction is a claim: an application of a verification instruction
+(`docs/Dyn.md` §1).  The mark is the signature's, which the module can't change. -/
+@[expose] def Instruction.isClaim {env : Env Unit} {α : Type} : Instruction env α → Bool
+  | .apply (isig := σ) .. => σ.verification
+  | .const .. => false
+
+/-- Whether the instruction is a whole-run claim: a claim whose signature is not marked
+`whenRun`, which a pass may not drop from code that no run reaches (`docs/Dyn.md` §1). -/
+@[expose] def Instruction.isWholeRunClaim {env : Env Unit} {α : Type} :
+    Instruction env α → Bool
+  | .apply (isig := σ) .. => σ.verification && !σ.whenRun
+  | .const .. => false
+
 /-- Every block of the function: its own and those of every region, at any depth, then its
 contract's. -/
 @[expose] def Func.allBlocks {env : Env Unit} {α : Type} (fn : Func env α) :

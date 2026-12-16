@@ -79,6 +79,10 @@ public environment Demo extends Base where
   type, and neither has its signature.
 * `pure insn`, `reads insn`, `calls insn` or `writes insn`, and `pure terminal insn` and so on:
   the instruction's effect, an upper bound on what it may do.  Without one, it is `writes`.
+* `pure verification insn`, after the effect and before `terminal`: a verification
+  instruction, one with no run-time effect that states a claim for verification
+  (`InsnSig.verification`), a whole-run claim.  `pure verification whenRun insn` declares one
+  whose claim is a when-run claim (`InsnSig.whenRun`, `docs/Dyn.md` §1).
 * `def` is reserved for defined instructions, and rejected.
 
 An `insn`'s binders come in order: arguments `(x y : τ)`, at most one variadic `(*xs : τ)`

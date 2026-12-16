@@ -19,8 +19,9 @@ The declarations every language environment extends: `Unit`, the scalar types a 
 sequence, a mutable cell, a typed code pointer and a call through it, `Except`, `old`, which an
 `ensures` clause or a loop invariant applies to read the state at the call, `loopInvariant`, a loop
 invariant, `Loc`, a set of locations that a frame names, with `cellLoc`, the location of a cell's
-contents, and the terminal operations of control flow.  `Unit` and `Except` are datatypes; the rest
-of the types are primitive.
+contents, the verification instructions `declareCell` and `declareValue`, claims about a cell's
+stored values and about a value, and the terminal operations of control flow.  `Unit` and `Except`
+are datatypes; the rest of the types are primitive.
 
 `Base` is an `environment` block, so a language environment declares it as its parent with
 `extends Base`.  In every `e` with `Base.env ≼ e`:
@@ -28,7 +29,7 @@ of the types are primitive.
 * `Base.T.ref : TypeRef e n`, and the handle `Base.T`, its type expression, applied to its
   arguments if it has parameters;
 * `Base.o.sig : InsnSig e` and `Base.o : InsnRef e Base.o.sig`, for `refNew`, `refGet`,
-  `refSet`, `old`, `loopInvariant`, `cellLoc` and `callCode`;
+  `refSet`, `old`, `loopInvariant`, `cellLoc`, `declareCell`, `declareValue` and `callCode`;
 * `Base.Except.ok` and `Base.Except.error`, `Except`'s constructors, as instructions in the
   same way: `Base.Except.ok.sig` is `[e a] (value : a) : Except e a`;
 * `Base.Except.case`, the terminal operation that eliminates an `Except`:
@@ -38,9 +39,9 @@ of the types are primitive.
 * `Base.jump`, `Base.branch` and `Base.unreachable`, the terminal operations of control flow.
   `Terminator.jump`, `.branch`, `.unreachable` and `.ret` apply them.
 
-Each instruction declares its effect.  `refNew`, which allocates, `loopInvariant`, `cellLoc`, and
-`jump`, `branch` and `unreachable` are `pure`; `refGet` and `old` are `reads`; `refSet` and
-`callCode` are `writes`.
+Each instruction declares its effect.  `refNew`, which allocates, `loopInvariant`, `cellLoc`,
+`declareCell`, `declareValue`, and `jump`, `branch` and `unreachable` are `pure`; `refGet` and
+`old` are `reads`; `refSet` and `callCode` are `writes`.
 `Unit`'s and `Except`'s constructors and case instructions are `pure`, as every datatype's are.
 
 `base` and `bn` name `Base.env` and its namespace.
@@ -94,6 +95,16 @@ public environment Base where
   /-- `base.cellLoc`, the contents of `cell`: a set of one location.  It denotes the location by
   the cell's identity, and reads no state. -/
   pure insn cellLoc [a] (cell : Ref a) : Loc
+
+  /-- `base.declareCell`, a verification instruction: the claim `claim`, an opaque text that a
+  front end gives its meaning, about every value stored into `cell`, by `base.refSet` or by any
+  other operation, but not about the content that the cell is made with, such as the operand of
+  `base.refNew`.  It has no run-time effect. -/
+  pure verification insn declareCell [a] (cell : Ref a) (claim : String) : Unit
+  /-- `base.declareValue`, a verification instruction: the claim `claim` about `value`, a when-run
+  claim.  Ref-to-reg emits one where it removes a store of `value` into a cell that `claim`
+  declares, and a front end may emit its own.  It has no run-time effect. -/
+  pure verification whenRun insn declareValue [a] (value : a) (claim : String) : Unit
 
   /-- `base.jump`: A jump to a block `k`.  A jump to a body's exit returns from it. -/
   pure terminal insn jump (^k)

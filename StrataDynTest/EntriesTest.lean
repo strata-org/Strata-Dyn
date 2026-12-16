@@ -27,6 +27,7 @@ private def names (s : Env Unit) : List Name := (s.entries.map (·.name)).toList
   bn "Bool", bn "Int", bn "Float64", bn "String", bn "Sequence", bn "Ref",
   bn "Except", bn "ok", bn "error", (bn "Except").caseName,
   bn "refNew", bn "refGet", bn "refSet", bn "old", bn "loopInvariant", bn "Loc", bn "cellLoc",
+  bn "declareCell", bn "declareValue",
   bn "jump", bn "branch", bn "unreachable",
   bn "Fn", bn "callCode"]
 
