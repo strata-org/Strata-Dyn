@@ -145,7 +145,7 @@ def Rhs.idxs {Γ : Scope} : Rhs env Γ → List Nat
 
 /-- `f` folded over each local `e` reads, its name and its sort, in order. -/
 def foldLocals {β : Type} (f : β → String → Option Srt → β) : β → Expr → β
-  | acc, .fvar _ y ty => f acc y.name ty
+  | acc, .read _ y ty => f acc y.name ty
   | acc, .abs _ _ _ e => foldLocals f acc e
   | acc, .quant _ _ _ _ t e => foldLocals f (foldLocals f acc t) e
   | acc, .app _ g e | acc, .eq _ g e => foldLocals f (foldLocals f acc g) e
@@ -209,7 +209,7 @@ def reads (x : String) (e : Expr) : Bool := foldLocals (fun b y _ => b || y == x
 
 /-- Whether an expression is a variable or a literal, which a use may copy. -/
 def atomic : Expr → Bool
-  | .fvar .. | .const .. => true
+  | .read .. | .const .. => true
   | _ => false
 
 /-- The Core name of a slot as a helper's parameter. -/

@@ -140,7 +140,7 @@ f(int.neg(2)): dyn returned -2, core returned -2
 
 /-- Whether an expression is a variable or a literal. -/
 meta def atomic : Core.Expression.Expr → Bool
-  | .fvar .. | .bvar .. | .const .. => true
+  | .read .. | .bvar .. | .const .. => true
   | .op _ _ _ => true
   | _ => false
 

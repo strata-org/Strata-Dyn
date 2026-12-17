@@ -384,7 +384,7 @@ private def Exec.quantifiersAsCalls (e : Core.Expression.Expr) : Core.Expression
 where the call began (`CoreIdent.mkOld`), so that a postcondition the run checks reads it. -/
 private def oldAsIdents : Core.Expression.Expr → Core.Expression.Expr
   | e@(.app m f a) => match f, a with
-    | .op _ o _, .fvar m' x ty => if o.name == "old" then .fvar m' (Core.CoreIdent.mkOld x.name) ty else e
+    | .op _ o _, .read m' x ty => if o.name == "old" then .read m' (Core.CoreIdent.mkOld x.name) ty else e
     | _, _ => .app m (oldAsIdents f) (oldAsIdents a)
   | .ite m c t f => .ite m (oldAsIdents c) (oldAsIdents t) (oldAsIdents f)
   | .eq m a b => .eq m (oldAsIdents a) (oldAsIdents b)
@@ -577,11 +577,11 @@ def Exec.runFactory (F : Lambda.Factory Core.CoreLParams) : Lambda.Factory Core.
       (inputs := [(⟨"m", ()⟩, mapTy), (⟨"k", ()⟩, .ftvar "k"), (⟨"v", ()⟩, .ftvar "v")])
       (output := mapTy)
   -- The constructors first, so that `put` and `lookup` see them.
-  let F := (Lambda.Factory.ofArray <| F.toArray.map fun f =>
+  let F := (Lambda.FactoryG.ofArray <| F.toArray.map fun f =>
     if ["mapConst", "Sequence.empty", "Sequence.build"].contains f.name.name then
       { f with isConstr := true, concreteEval := none }
     else f).pushIfNew putFunc
-  let F := Lambda.Factory.ofArray <| F.toArray.map fun f =>
+  let F := Lambda.FactoryG.ofArray <| F.toArray.map fun f =>
     if f.name.name == "update" then { f with concreteEval := some fun _ ty args =>
       match ty, args with
       | some ty, [m, k, v] => put F ty (match m with | .const _ c => (literalMap F c).getD m | m => m) k v
@@ -709,9 +709,9 @@ private def wrapper (proc : Core.Procedure) (inputs : List Core.Expression.Expr)
     .cmd (.init ⟨Exec.outputLocal, ()⟩ (.forAll [] outTy) (Exec.anyValue outTy) md)
   let args : List (CallArg Core.Expression) :=
     (List.range inputs.length).map fun i =>
-      .inArg (.fvar execLoc ⟨Exec.inputName i, ()⟩ none)
+      .inArg (.read execLoc ⟨Exec.inputName i, ()⟩ none)
   let stateArgs : List (CallArg Core.Expression) := taken.map fun x =>
-    if proc.header.outputs.any (·.1.name == x.name) then .inoutArg x else .inArg (.fvar execLoc x none)
+    if proc.header.outputs.any (·.1.name == x.name) then .inoutArg x else .inArg (.read execLoc x none)
   let call : Core.Command :=
     .call proc.header.name.name none (args ++ stateArgs ++ [.outArg ⟨Exec.outputLocal, ()⟩]) md
   return {

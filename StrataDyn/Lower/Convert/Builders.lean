@@ -73,7 +73,7 @@ annotation, a constant's type, an application's codomain, a conditional's branch
 spine and not the arguments' trees again, as each application the builders make would. -/
 def typeOf? (ctx : List LMonoTy) : Expr → Option LMonoTy
   | .const _ c => some c.ty
-  | .op _ _ ty | .fvar _ _ ty => ty
+  | .op _ _ ty | .read _ _ ty => ty
   | .bvar _ i => ctx[i]?
   | .abs _ _ (some aty) body => (typeOf? (aty :: ctx) body).map (LMonoTy.arrow aty)
   | .abs _ _ none _ => none
@@ -111,10 +111,10 @@ structure TypedVar where
   deriving DecidableEq, Repr, Inhabited
 
 /-- A variable, annotated at its sort. -/
-def var (v : TypedVar) : Expr := .fvar dynLoc (ident v.name) (some v.ty)
+def var (v : TypedVar) : Expr := .read dynLoc (ident v.name) (some v.ty)
 
 /-- The value of a variable at the call, `old v`, at its sort. -/
-def atCallVar (v : TypedVar) : Expr := .fvar dynLoc (Core.CoreIdent.mkOld v.name) (some v.ty)
+def atCallVar (v : TypedVar) : Expr := .read dynLoc (Core.CoreIdent.mkOld v.name) (some v.ty)
 
 /-- `e` with the variable `v` bound by the innermost binder. -/
 def closeVar (v : TypedVar) (e : Expr) : Expr := LExpr.varClose 0 (ident v.name, some v.ty) e

@@ -309,7 +309,7 @@ def cmdStep [Core.Target env] (X : ProcCx env α) (bp : PBlock env X.p.Λ X.p.n)
         if built.contains j.val then return (built, P, read, locals)
         let ((e, i), P) ← X.operand P j.val (counts.getD s!"$operand{j.val}" 0 == 1)
         let locals := match i, e with
-          | none, .fvar _ y _ => y.name :: locals
+          | none, .read _ y _ => y.name :: locals
           | _, _ => locals
         return (built.insert j.val e, P, i.toList ++ read, locals)
     let defn := o.emit τ (← Sig.Args.mapM (fun j => found "an operand" built[j.val]?) site)

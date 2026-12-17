@@ -440,7 +440,7 @@ def ground (τ : Srt) : Bool := τ.freeVars.isEmpty
 its one instance, and every binder written at one. -/
 def annotated : Expr → Bool
   | .op _ f ty => ty.any ground && (f.name != "Bool.Not" || ty == some (.arrow .bool .bool))
-  | .fvar _ _ ty => ty.any ground
+  | .read _ _ ty => ty.any ground
   | .const .. | .bvar .. => true
   | .abs _ _ ty e => ty.any ground && annotated e
   | .quant _ _ _ ty tr e => ty.any ground && annotated tr && annotated e
