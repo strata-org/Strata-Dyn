@@ -117,9 +117,9 @@ branches are regions:
 **Effects.** Every instruction declaration has an effect, an upper bound on what the operation
 itself may do, its regions aside. From the least to the most:
 
-* `pure`: it reads no mutable state. It may allocate, as `py.mkTuple` does: allocating a new
-  object is not a change of state. So `pure` doesn't make an unused result removable: removing a
-  `base.refNew` could renumber the cells made after it (§3).
+* `pure`: it reads no mutable state. It may allocate, as `base.refNew` does: allocating a new
+  cell or object is not a change of state. So `pure` doesn't make an unused result removable:
+  removing a `base.refNew` could renumber the cells made after it (§3).
 * `reads`: it may read mutable state, as `base.refGet` does.
 * `calls`: it may call code that the IR does not show, such as a user-defined method (a Python
   `__eq__` or a JavaScript getter), and that code may read or change any state it can reach. The
