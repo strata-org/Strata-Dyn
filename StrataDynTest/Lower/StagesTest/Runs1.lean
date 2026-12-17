@@ -90,18 +90,18 @@ opaque cfg |.gcd.gcd!.entry#0| {
     |.a#1| := |.a.cell#0|;
     |.b#1| := |.b.cell#0|;
     |.zero#0| := $dyn.ctor.core.integer(0);
-    assert [|.gcd.gcd!fault.x#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.b#1|);
+    check [|.gcd.gcd!fault.x#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.b#1|);
     |.x#0| := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.b#1|);
-    assert [|.gcd.gcd!fault.x#1|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.zero#0|);
+    check [|.gcd.gcd!fault.x#1|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.zero#0|);
     |.x#1| := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.zero#0|);
     branch (!(|.x#0| == |.x#1|)) goto |.gcd.gcd!.body#0| else goto |.gcd.gcd!.normal#0|;
   }
   |.gcd.gcd!.body#0|: {
-    assert [|.gcd.gcd!fault.x#2|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.a#1|);
+    check [|.gcd.gcd!fault.x#2|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.a#1|);
     |.x#2| := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.a#1|);
-    assert [|.gcd.gcd!fault.x#3|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.b#1|);
+    check [|.gcd.gcd!fault.x#3|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.b#1|);
     |.x#3| := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.b#1|);
-    assert [|.gcd.gcd!fault.u#0|]: !(|.x#3| == 0);
+    check [|.gcd.gcd!fault.u#0|]: !(|.x#3| == 0);
     |.m#0| := if |.x#3| == 0 then |.x#2| else int.mod(|.x#2|, |.x#3|);
     |.r#0| := $dyn.ctor.core.integer(|.m#0|);
     |.r#1| := $dyn.ctor.core.integer(int.add(|.m#0|, |.x#3|));
@@ -137,7 +137,7 @@ opaque cfg |.gcd.gcd!.entry#0| {
     branch ($dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#1|)) goto |.gcd.gcd!.cases#2| else goto |.gcd.gcd!.cases#5|;
   }
   |.gcd.gcd!.cases#2|: {
-    assert [|.gcd.gcd!fault.value#0|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#1|);
+    check [|.gcd.gcd!fault.value#0|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#1|);
     |.value#0| := $dyn.type.core.Completion..$dyn.field.core.completionReturn.value!(|.k#1|);
     |.v.cell#0| := |.value#0|;
     goto |.gcd.gcd!.dead#0|;
@@ -146,7 +146,7 @@ opaque cfg |.gcd.gcd!.entry#0| {
     branch ($dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#1|)) goto |.gcd.gcd!.cases#3| else goto |.gcd.gcd!.cases#4|;
   }
   |.gcd.gcd!.cases#3|: {
-    assert [|.gcd.gcd!fault.error#0|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#1|);
+    check [|.gcd.gcd!fault.error#0|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#1|);
     |.error#0| := $dyn.type.core.Completion..$dyn.field.core.completionRaise.error!(|.k#1|);
     |.e.cell#0| := |.error#0|;
     goto |.gcd.gcd!.dead#1|;
@@ -160,20 +160,20 @@ opaque cfg |.gcd.gcd!.entry#0| {
   }
   |.gcd.gcd!.dead#0|: {
     |.v#0| := |.v.cell#0|;
-    assert [|.gcd.gcd!fault^.dead#0|]: false;
+    check [|.gcd.gcd!fault^.dead#0|]: false;
     return;
   }
   |.gcd.gcd!.dead#1|: {
     |.e#0| := |.e.cell#0|;
-    assert [|.gcd.gcd!fault^.dead#1|]: false;
+    check [|.gcd.gcd!fault^.dead#1|]: false;
     return;
   }
   |.gcd.gcd!.dead#2|: {
-    assert [|.gcd.gcd!fault^.dead#2|]: false;
+    check [|.gcd.gcd!fault^.dead#2|]: false;
     return;
   }
   |.gcd.gcd!.dead#3|: {
-    assert [|.gcd.gcd!fault^.dead#3|]: false;
+    check [|.gcd.gcd!fault^.dead#3|]: false;
     return;
   }
   |.gcd.gcd!.post#0|: {
@@ -184,7 +184,7 @@ opaque cfg |.gcd.gcd!.entry#0| {
     branch ($dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#3|)) goto |.gcd.gcd!.cases#7| else goto |.gcd.gcd!.cases#10|;
   }
   |.gcd.gcd!.cases#7|: {
-    assert [|.gcd.gcd!fault.value#1|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#3|);
+    check [|.gcd.gcd!fault.value#1|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionReturn(|.k#3|);
     |.value#1| := $dyn.type.core.Completion..$dyn.field.core.completionReturn.value!(|.k#3|);
     |.v.cell#1| := |.value#1|;
     goto |.gcd.gcd!.ret#0|;
@@ -193,7 +193,7 @@ opaque cfg |.gcd.gcd!.entry#0| {
     branch ($dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#3|)) goto |.gcd.gcd!.cases#8| else goto |.gcd.gcd!.cases#9|;
   }
   |.gcd.gcd!.cases#8|: {
-    assert [|.gcd.gcd!fault.error#1|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#3|);
+    check [|.gcd.gcd!fault.error#1|]: $dyn.type.core.Completion..is$dyn.ctor.core.completionRaise(|.k#3|);
     |.error#1| := $dyn.type.core.Completion..$dyn.field.core.completionRaise.error!(|.k#3|);
     |.e.cell#1| := |.error#1|;
     goto |.gcd.gcd!.raise#0|;
@@ -202,7 +202,7 @@ opaque cfg |.gcd.gcd!.entry#0| {
     branch ($dyn.type.core.Completion..is$dyn.ctor.core.completionBreak(|.k#3|)) goto |.gcd.gcd!.dead#5| else goto |.gcd.gcd!.dead#6|;
   }
   |.gcd.gcd!.dead#4|: {
-    assert [|.gcd.gcd!fault^.dead#4|]: false;
+    check [|.gcd.gcd!fault^.dead#4|]: false;
     return;
   }
   |.gcd.gcd!.ret#0|: {
@@ -216,11 +216,11 @@ opaque cfg |.gcd.gcd!.entry#0| {
     return;
   }
   |.gcd.gcd!.dead#5|: {
-    assert [|.gcd.gcd!fault^.dead#5|]: false;
+    check [|.gcd.gcd!fault^.dead#5|]: false;
     return;
   }
   |.gcd.gcd!.dead#6|: {
-    assert [|.gcd.gcd!fault^.dead#6|]: false;
+    check [|.gcd.gcd!fault^.dead#6|]: false;
     return;
   }
 };

@@ -191,7 +191,7 @@ private meta def noAssertions (p : _root_.Core.Procedure) : _root_.Core.Procedur
   match p.body with
   | .cfg g o =>
     let block := fun (l, b) => (l, { b with cmds := b.cmds.filter fun
-      | .cmd (.assert ..) => false
+      | .cmd (.assert ..) | .cmd (.check ..) => false
       | _ => true })
     { p with body := .cfg { g with blocks := g.blocks.map block } o }
   | _ => p

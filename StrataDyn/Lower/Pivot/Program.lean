@@ -117,6 +117,7 @@ def assigned : Array Convert.Cmd → Option Expr
 /-- `f` folded over each expression the command reads: a value, a condition, a call's inputs. -/
 def Cmd.foldReads {β : Type} (f : β → Expr → β) (acc : β) : Convert.Cmd → β
   | .cmd (.init _ _ (.det e) _) | .cmd (.set _ (.det e) _) | .cmd (.assert _ e _)
+  | .cmd (.check _ e _)
   | .cmd (.assume _ e _) | .cmd (.cover _ e _) => f acc e
   | .call _ _ args _ => (Core.CallArg.getInputExprs args).foldl f acc
   | _ => acc

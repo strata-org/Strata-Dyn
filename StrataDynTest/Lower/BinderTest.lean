@@ -163,7 +163,7 @@ opaque cfg |.binder!.entry#0| {
     var |.all#0| : bool;
     var |.ok#0| : ($dyn.type.base.Except $dyn.type.core.Value $dyn.type.core.Value);
     var |.n.cell#0| : int := 0;
-    assert [|.binder!fault.x#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.a#0|);
+    check [|.binder!fault.x#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.a#0|);
     var |.x#0| : int := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.a#0|);
     branch (int.gt(|.x#0|, 0)) goto |.binder!.one#0| else goto |.binder!.two#0|;
   }
@@ -178,7 +178,7 @@ opaque cfg |.binder!.entry#0| {
   |.binder!.join#0|: {
     |.n#0| := |.n.cell#0|;
     |.all#0| := forall |.i#0| : int :: (if int.le(0, |.i#0|) && int.lt(|.i#0|, |.n#0|) then int.lt(|.i#0|, 3) else true);
-    assert [|.binder!property.u#0|]: |.all#0|;
+    check [|.binder!property.u#0|]: |.all#0|;
     |.ok#0| := $dyn.ctor.base.ok($dyn.ctor.core.integer(|.n#0|));
     result := |.ok#0|;
     return;
@@ -273,7 +273,7 @@ opaque cfg |.keys!.entry#0| {
   |.keys!.entry#0|: {
     var |.all#0| : bool := forall |.k#0| : smtString ::  { |.has#0|[|.k#0|] }
       (if |.has#0|[|.k#0|] then int.gt(|.val#0|[|.k#0|], 0) else true);
-    assert [|.keys!property.u#0|]: |.all#0|;
+    check [|.keys!property.u#0|]: |.all#0|;
     var |.ok#0| : $dyn.type.base.Except $dyn.type.core.Value $dyn.type.core.Value := $dyn.ctor.base.ok($dyn.ctor.core.integer(0));
     result := |.ok#0|;
     return;

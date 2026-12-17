@@ -246,7 +246,7 @@ def repeatedLabels (p : Core.Program) : List (String × String) :=
   procs.flatMap fun proc =>
     let labels : List String := match proc.body with
       | .cfg g _ => g.blocks.flatMap fun (_, b) => b.cmds.filterMap fun
-        | .cmd (.assert l _ _) | .cmd (.assume l _ _) => some l
+        | .cmd (.assert l _ _) | .cmd (.check l _ _) | .cmd (.assume l _ _) => some l
         | _ => none
       | .structured .. | .abstract => []
     let others := (procs.filter (·.header.name.name != proc.header.name.name)).flatMap
@@ -286,7 +286,7 @@ def programStatements (p : Core.Program) : List String :=
         | .cfg g _ => g.blocks.flatMap fun (_, b) =>
           (b.md.loopInvariantValues.map fun _ => s!"{name} invariant asserts") ++
             b.cmds.filterMap fun
-              | .cmd (.assert l _ _) => some s!"{name} {l} asserts"
+              | .cmd (.assert l _ _) | .cmd (.check l _ _) => some s!"{name} {l} asserts"
               | .cmd (.assume l _ _) => some s!"{name} {l} assumes"
               | _ => none
         | .structured .. | .abstract => []

@@ -324,7 +324,7 @@ private def cut (tbl : Lower.Table S C) (text : String) : IO Unit := do
     IO.println s!"converted; approximate: {stages.threaded.stage.approximate}"
     IO.print c.catalogText
     for line in (toString c.program).splitOn "\n" do
-      if line.contains "assert [|.gcd.gcd!property.inv" then
+      if line.contains "check [|.gcd.gcd!property.inv" then
         IO.println ((line.trimAscii.toString.splitOn "]:").headD "" ++ "]")
 
 /-! ### The gaps a check may come after

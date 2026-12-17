@@ -656,6 +656,7 @@ def Exec.instrumented (p : Core.Procedure) : Core.Procedure :=
       let heads := b.md.loopInvariantValues.length
       let located : Core.Command → Core.Command
         | .cmd (.assert label e md) => .cmd (.assert (Exec.invariantCheck name l label) e md)
+        | .cmd (.check label e md) => .cmd (.check (Exec.invariantCheck name l label) e md)
         | cmd => cmd
       let cmds := (b.cmds.take heads).map located ++ b.cmds.drop heads
       (l, { b with cmds := cmds.map (·.mapExpr Exec.quantifiersAsCalls) }) } false }
@@ -760,7 +761,7 @@ def Exec.run {α : Type} (c : Converted α) (f : Name) (inputs : List Core.Expre
   -- Where the run stopped: after its last event's command.
   let stopped (e : Core.EvalHalt) : Exec.Result :=
     let last := st.traceRev.head?.map fun
-      | .assert a | .assume a | .cover a => a.label
+      | .assert a | .check a | .assume a | .cover a => a.label
     .halted s!"{e}{(last.map (s!", after {·}")).getD ""}"
   let result : Exec.Result := match outcome with
     | .ok (.terminal ρ) =>

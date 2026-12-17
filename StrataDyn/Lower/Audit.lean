@@ -172,7 +172,7 @@ private def labelled (program : Core.Program) : Except Mismatch (List (String ×
     | .proc p _ => do
       let name := p.header.name.name
       let cmds ← (Core.bodyCmds p.body).filterMapM fun
-        | .cmd (.assert l _ _) => pure (some (name, .assertion, l))
+        | .cmd (.assert l _ _) | .cmd (.check l _ _) => pure (some (name, .assertion, l))
         | .cmd (.assume l e _) => return some (name, ← assumed name l e, l)
         | .cmd (.cover l _ _) => pure (some (name, .cover, l))
         | _ => pure none
@@ -209,7 +209,7 @@ private def headInvariants (program : Core.Program) :
     | .proc p _ => match p.body with
       | .cfg g _ => g.blocks.flatMap fun (head, b) =>
         let asserted := b.cmds.filterMap fun
-          | .cmd (.assert l e _) => some (l, e)
+          | .cmd (.assert l e _) | .cmd (.check l e _) => some (l, e)
           | _ => none
         b.md.loopInvariantValues.zipIdx.filterMap fun (v, k) => match v with
           | .expr e => some ((p.header.name.name, head, k), (asserted.filter (·.2 == e)).map (·.1))
@@ -315,7 +315,8 @@ its block, an assertion of kind `unmodelled` of the same condition, a gap's
 private def gapLabels (program : Core.Program) : Std.HashSet String :=
   let gaps (s : Std.HashSet String) (cmds : List Core.Command) :=
     (cmds.zip cmds.tail).foldl (init := s) fun s pair => match pair with
-      | (.cmd (.assert l e _), .cmd (.assume l' e' _)) =>
+      | (.cmd (.assert l e _), .cmd (.assume l' e' _))
+      | (.cmd (.check l e _), .cmd (.assume l' e' _)) =>
         if (Convert.withinProcedure l).any (·.startsWith Core.AssertKind.unmodelled.word) && e == e'
         then s.insert l' else s
       | _ => s

@@ -133,7 +133,8 @@ def initCmd (x : String) (t : TypeExpr env) (e : Imperative.ExprOrNondet Core.Ex
 def setCmd (x : String) (e : Imperative.ExprOrNondet Core.Expression) : Cmd :=
   .cmd (.set (ident x) e md)
 
-def assertCmd (label : String) (c : Expr) : Cmd := .cmd (.assert label c md)
+/-- An assertion of `c` labelled `label`: a Core `check`, checked and not assumed after. -/
+def assertCmd (label : String) (c : Expr) : Cmd := .cmd (.check label c md)
 
 def assumeCmd (label : String) (c : Expr) : Cmd := .cmd (.assume label c md)
 
@@ -147,6 +148,7 @@ def withMetaData (md : Imperative.MetaData Core.Expression) : Cmd → Cmd
   | .cmd (.init x t e _) => .cmd (.init x t e md)
   | .cmd (.set x e _) => .cmd (.set x e md)
   | .cmd (.assert l e _) => .cmd (.assert l e md)
+  | .cmd (.check l e _) => .cmd (.check l e md)
   | .cmd (.assume l e _) => .cmd (.assume l e md)
   | .cmd (.cover l e _) => .cmd (.cover l e md)
   | .call f tyArgs args _ => .call f tyArgs args md

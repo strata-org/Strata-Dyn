@@ -65,7 +65,7 @@ opaque cfg |.toy.main!.entry#0| {
   |.toy.main!.entry#0|: {
     var |.u#1| : int;
     call |.toy.g|(out |.u#1|);
-    assert [|.toy.main!property.a#0|]: true;
+    check [|.toy.main!property.a#0|]: true;
     result := |.u#1|;
     return;
   }
@@ -94,7 +94,7 @@ opaque cfg |.toy.main!.entry#0| {
   |.toy.main!.entry#0|: {
     var |.u#1| : int;
     call |.toy.g|(out |.u#1|);
-    assert [|.toy.main!property.a#0|]: false;
+    check [|.toy.main!property.a#0|]: false;
     result := |.u#1|;
     return;
   }
@@ -144,7 +144,7 @@ opaque cfg |.toy.main!.entry#0| {
     var |.r#1| : int;
     call |.toy.g|(inout $dyn.state.next, inout $dyn.state.Cell_value, inout $dyn.state.List_elems, inout $dyn.state.List_marks, inout $dyn.state.count, out |.r#1|);
     assume [|$__externalAssume_.toy.main!.r#1|]: true;
-    assert [|.toy.main!property.a#0|]: false;
+    check [|.toy.main!property.a#0|]: false;
     result := |.r#1|;
     return;
   }
@@ -317,7 +317,7 @@ info: program Core;
 procedure |.toy.f| (|.x#0| : int, out result : int)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!fault.q#0|]: forall |.i#0| : int :: int.ge(|.i#0|, 0);
+    check [|.toy.f!fault.q#0|]: forall |.i#0| : int :: int.ge(|.i#0|, 0);
     var |.q#0| : bool := forall |.i#0| : int :: true;
     result := |.x#0|;
     return;
@@ -359,7 +359,7 @@ opaque cfg |.toy.count!.entry#0| {
     goto |.toy.count!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.count!.head#0|: {
-    assert [|.toy.count!property.inv#0|]: false;
+    check [|.toy.count!property.inv#0|]: false;
     branch (|.n#0| == 0) goto |.toy.count!.done#0| else goto |.toy.count!.head#0|;
   }
   |.toy.count!.done#0|: {
@@ -520,7 +520,7 @@ spec {
   |.toy.bump!.entry#0|: {
     $dyn.state.count := int.add($dyn.state.count, 1);
     result := 0;
-    assert [|.toy.bump!property@ensures.0^.entry#0|]: int.ge(old $dyn.state.count, 0);
+    check [|.toy.bump!property@ensures.0^.entry#0|]: int.ge(old $dyn.state.count, 0);
     return;
   }
 };

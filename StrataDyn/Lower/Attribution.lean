@@ -75,7 +75,7 @@ def cutChecks (program : _root_.Core.Program) (verified : String → Bool := fun
       | none => []
     for (l, b) in cut.blocks do
       let labels := b.cmds.filterMap fun
-        | .cmd (.assert lbl _ _) | .cmd (.assume lbl _ _) => some lbl
+        | .cmd (.assert lbl _ _) | .cmd (.check lbl _ _) | .cmd (.assume lbl _ _) => some lbl
         | _ => none
       if !original.contains l then
         -- The block before a head goes to it.
@@ -93,7 +93,9 @@ def cutChecks (program : _root_.Core.Program) (verified : String → Bool := fun
           if before == after || original.contains after then continue
           let some back := cut.blocks.lookup after | continue
           for c in back.cmds do
-            let .cmd (.assert lbl _ _) := c | continue
+            let some lbl := (match c with
+              | .cmd (.assert lbl _ _) | .cmd (.check lbl _ _) => some lbl
+              | _ => none) | continue
             if lbl.startsWith s!"{assertPrefix}maintain_" then
               out := add out lbl (check before lbl s!"maintained from {within l}")
   return out

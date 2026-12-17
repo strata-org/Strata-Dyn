@@ -286,12 +286,12 @@ an entry gone: the program's invariant 1 at .gcd.gcd!.head#0 of .gcd.gcd is not 
 info: converted; approximate: true
 converted; approximate: false
 .gcd.gcd	.gcd.gcd!.head#0	0	.gcd.gcd!property.inv#0	source
-assert [|.gcd.gcd!property.inv#0|]
+check [|.gcd.gcd!property.inv#0|]
 converted; approximate: true
-assert [|.gcd.gcd!property.inv#0|]
+check [|.gcd.gcd!property.inv#0|]
 converted; approximate: false
 .gcd.gcd	.gcd.gcd!.head#0	0	.gcd.gcd!property.inv#0	source
-assert [|.gcd.gcd!property.inv#0|]
+check [|.gcd.gcd!property.inv#0|]
 -/
 #guard_msgs in
 #eval show IO Unit from do

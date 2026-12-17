@@ -134,8 +134,8 @@ opaque cfg |.toy.cmp!.entry#0| {
     var |.le#0| : bool := int.le(|.a#0|, |.b#0|);
     var |.eq#0| : bool := |.le#0| && !(int.gt(|.a#0|, |.b#0|));
     var |.lt#1| : bool := int.lt(|.a#0|, |.b#0|);
-    assert [|.toy.cmp!property.a#1|]: (|.lt#1| || |.a#0| == |.b#0|) == |.le#0|;
-    assert [|.toy.cmp!property.a#2|]: |.lt#1| ==> !(|.a#0| == |.b#0|);
+    check [|.toy.cmp!property.a#1|]: (|.lt#1| || |.a#0| == |.b#0|) == |.le#0|;
+    check [|.toy.cmp!property.a#2|]: |.lt#1| ==> !(|.a#0| == |.b#0|);
     branch (!(int.ge(|.a#0|, |.b#0|))) goto |.toy.cmp!.less#0| else goto |.toy.cmp!.notLess#0|;
   }
   |.toy.cmp!.less#0|: {
@@ -296,7 +296,7 @@ opaque cfg |.toy.unbox!.entry#0| {
     branch ($dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|)) goto |.toy.unbox!.int#0| else goto |.toy.unbox!.other#0|;
   }
   |.toy.unbox!.int#0|: {
-    assert [|.toy.unbox!fault.n#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
+    check [|.toy.unbox!fault.n#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
     |.n#0| := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|);
     result := |.n#0|;
     return;
@@ -309,7 +309,7 @@ opaque cfg |.toy.unbox!.entry#0| {
     return;
   }
   |.toy.unbox!.unit#0|: {
-    assert [|.toy.unbox!fault.a#0|]: $dyn.type.core.Value..is$dyn.ctor.core.unit(|.v#0|);
+    check [|.toy.unbox!fault.a#0|]: $dyn.type.core.Value..is$dyn.ctor.core.unit(|.v#0|);
     result := int.neg(2);
     return;
   }
@@ -317,7 +317,7 @@ opaque cfg |.toy.unbox!.entry#0| {
 procedure |.toy.value| (|.v#0| : $dyn.type.core.Value, out result : int)
 opaque cfg |.toy.value!.entry#0| {
   |.toy.value!.entry#0|: {
-    assert [|.toy.value!fault.n#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
+    check [|.toy.value!fault.n#0|]: $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
     var |.n#0| : int := $dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|);
     result := |.n#0|;
     return;
@@ -394,9 +394,9 @@ opaque cfg |.toy.checks!.entry#0| {
     assume [|.toy.checks!lowering.l#0|]: |.nn#0|;
     assume [|.toy.checks!specification.s#0|]: |.nn#0|;
     assume [|.toy.checks!downcast.d#0|]: |.nn#0|;
-    assert [|.toy.checks!property.a#0|]: !(|.k#0| == 1);
-    assert [|.toy.checks!fault.a#1|]: !(|.k#0| == 2);
-    assert [|.toy.checks!unmodelled.a#2|]: !(|.k#0| == 3);
+    check [|.toy.checks!property.a#0|]: !(|.k#0| == 1);
+    check [|.toy.checks!fault.a#1|]: !(|.k#0| == 2);
+    check [|.toy.checks!unmodelled.a#2|]: !(|.k#0| == 3);
     result := |.k#0|;
     return;
   }
@@ -446,7 +446,7 @@ opaque cfg |.toy.pick!.entry#0| {
   |.toy.pick!.entry#0|: {
     var |.n#0| : int;
     var |.b#0| : bool;
-    assert [|.toy.pick!property.a#0|]: $dyn.type.core.Value..is$dyn.ctor.core.exceptional($dyn.ctor.core.exceptional);
+    check [|.toy.pick!property.a#0|]: $dyn.type.core.Value..is$dyn.ctor.core.exceptional($dyn.ctor.core.exceptional);
     branch (|.b#0|) goto |.toy.pick!.up#0| else goto |.toy.pick!.down#0|;
   }
   |.toy.pick!.up#0|: {
@@ -539,9 +539,9 @@ opaque cfg |.toy.seq!.entry#0| {
   |.toy.seq!.entry#0|: {
     var |.e#0| : Sequence int := Sequence.empty<int>();
     var |.s#2| : Sequence int := Sequence.build(Sequence.build(|.e#0|, 10), 20);
-    assert [|.toy.seq!fault.s#3|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#2|));
+    check [|.toy.seq!fault.s#3|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#2|));
     var |.s#3| : Sequence int := Sequence.update!(|.s#2|, |.i#0|, |.x#0|);
-    assert [|.toy.seq!fault.v#0|]: int.le(0, 1) && int.lt(1, Sequence.length(|.s#3|));
+    check [|.toy.seq!fault.v#0|]: int.le(0, 1) && int.lt(1, Sequence.length(|.s#3|));
     var |.v#0| : int := Sequence.select!(|.s#3|, 1);
     result := int.add(|.v#0|, Sequence.length(|.s#3|));
     return;
@@ -552,7 +552,7 @@ opaque cfg |.toy.at!.entry#0| {
   |.toy.at!.entry#0|: {
     var |.e#0| : Sequence int := Sequence.empty<int>();
     var |.s#1| : Sequence int := Sequence.build(|.e#0|, 10);
-    assert [|.toy.at!fault.v#0|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#1|));
+    check [|.toy.at!fault.v#0|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#1|));
     var |.v#0| : int := Sequence.select!(|.s#1|, |.i#0|);
     result := |.v#0|;
     return;
@@ -636,7 +636,7 @@ opaque cfg |.toy.term!.entry#0| {
     return;
   }
   |.toy.term!.neg#0|: {
-    assert [|.toy.term!fault^.neg#0|]: false;
+    check [|.toy.term!fault^.neg#0|]: false;
     return;
   }
 };

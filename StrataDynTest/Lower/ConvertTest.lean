@@ -164,9 +164,9 @@ opaque cfg |.toy.main!.entry#0| {
     $dyn.state.List_marks := |.ms#2|[|.l#0| := (|.ms#2|[|.l#0|])["seen" := true]];
     $dyn.state.count := int.add($dyn.state.count, 1);
     var |.t#0| : Sequence int := $dyn.state.List_elems[|.l#0|];
-    assert [|.toy.main!fault.e#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.t#0|));
+    check [|.toy.main!fault.e#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.t#0|));
     var |.e#0| : int := Sequence.select!(|.t#0|, 0);
-    assert [|.toy.main!fault.a#0|]: ($dyn.state.List_marks[|.l#0|])["seen"];
+    check [|.toy.main!fault.a#0|]: ($dyn.state.List_marks[|.l#0|])["seen"];
     result := int.add(int.add(|.e#0|, Sequence.length(|.t#0|)), $dyn.state.count);
     return;
   }
@@ -285,7 +285,7 @@ opaque cfg |.toy.count!.entry#0| {
     goto |.toy.count!.head#0|;
   }
   @[loopInvariant = ((int.ge(|.i#0|, 0)))] |.toy.count!.head#0|: {
-    assert [|.toy.count!property.inv#0|]: int.ge(|.i#0|, 0);
+    check [|.toy.count!property.inv#0|]: int.ge(|.i#0|, 0);
     branch (int.lt(|.i#0|, |.n#0|)) goto |.toy.count!.body#0| else goto |.toy.count!.done#0|;
   }
   |.toy.count!.body#0|: {
@@ -314,7 +314,7 @@ opaque cfg |.toy.count!.entry#0| {
     goto |.toy.count!.head#0|;
   }
   @[loopInvariant = ((int.lt(|.i#0|, 2)))] |.toy.count!.head#0|: {
-    assert [|.toy.count!property.inv#0|]: int.lt(|.i#0|, 2);
+    check [|.toy.count!property.inv#0|]: int.lt(|.i#0|, 2);
     branch (int.lt(|.i#0|, |.n#0|)) goto |.toy.count!.body#0| else goto |.toy.count!.done#0|;
   }
   |.toy.count!.body#0|: {
@@ -485,7 +485,7 @@ spec {
     call |.toy.half|(|.h#0|, inout $dyn.state.next, inout $dyn.state.Cell_value, inout $dyn.state.List_elems, inout $dyn.state.List_marks, inout $dyn.state.count, out |.q#0|);
     assume [|$__externalAssume_.toy.quarter!.q#0|]: true;
     result := |.q#0|;
-    assert [|.toy.quarter!property@ensures.0^.entry#0: the result is a quarter|]: int.mul(result, 4) == |.n#0|;
+    check [|.toy.quarter!property@ensures.0^.entry#0: the result is a quarter|]: int.mul(result, 4) == |.n#0|;
     return;
   }
 };
@@ -649,7 +649,7 @@ spec {
   requires [|.toy.firstOf!fault$.toy.firstOf$@requires.0: every element is not negative|]: forall |.i#0| : int :: (if int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#0|)) then int.ge(Sequence.select!(|.s#0|, |.i#0|), 0) else true);
   } opaque cfg |.toy.firstOf!.entry#0| {
   |.toy.firstOf!.entry#0|: {
-    assert [|.toy.firstOf!fault.e#1|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|));
+    check [|.toy.firstOf!fault.e#1|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|));
     var |.e#1| : int := Sequence.select!(|.s#0|, 0);
     result := |.e#1|;
     return;
@@ -720,7 +720,7 @@ opaque cfg |.toy.main!.entry#0| {
   |.toy.main!.entry#0|: {
     var |.s#0| : Sequence int := Sequence.empty<int>();
     var |.s#1| : Sequence int := Sequence.build(|.s#0|, |.x#0|);
-    assert [|.toy.main!fault.e#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#1|));
+    check [|.toy.main!fault.e#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#1|));
     var |.e#0| : int := |.toy.first|(|.s#1|);
     result := |.e#0|;
     return;
@@ -1544,7 +1544,7 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1567,14 +1567,14 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
     goto |.toy.f!.head#0|;
   }
   |.toy.f!.done#0|: {
-    assert [|.toy.f!property.u#0|]: false;
+    check [|.toy.f!property.u#0|]: false;
     result := 0;
     return;
   }
@@ -1591,7 +1591,7 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1614,14 +1614,14 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
     goto |.toy.f!.head#0|;
   }
   |.toy.f!.done#0|: {
-    assert [|.toy.f!property.u#0|]: false;
+    check [|.toy.f!property.u#0|]: false;
     result := 0;
     return;
   }
@@ -1638,7 +1638,7 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1661,14 +1661,14 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
     goto |.toy.f!.head#0|;
   }
   |.toy.f!.done#0|: {
-    assert [|.toy.f!property.u#0|]: false;
+    check [|.toy.f!property.u#0|]: false;
     result := 0;
     return;
   }
@@ -1685,7 +1685,7 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = (((forall |.i#0| : int :: false) && (forall |.i#0| : int :: true)))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: (forall |.i#0| : int :: false) && (forall |.i#0| : int :: true);
+    check [|.toy.f!property.inv#0|]: (forall |.i#0| : int :: false) && (forall |.i#0| : int :: true);
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1708,14 +1708,14 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = (((forall |.i#0| : int :: false) && (forall |.i#0| : int :: true)))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: (forall |.i#0| : int :: false) && (forall |.i#0| : int :: true);
+    check [|.toy.f!property.inv#0|]: (forall |.i#0| : int :: false) && (forall |.i#0| : int :: true);
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
     goto |.toy.f!.head#0|;
   }
   |.toy.f!.done#0|: {
-    assert [|.toy.f!property.u#0|]: false;
+    check [|.toy.f!property.u#0|]: false;
     result := 0;
     return;
   }
@@ -1732,7 +1732,7 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1755,14 +1755,14 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!property.inv#0|]: false;
+    check [|.toy.f!property.inv#0|]: false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
     goto |.toy.f!.head#0|;
   }
   |.toy.f!.done#0|: {
-    assert [|.toy.f!property.u#0|]: false;
+    check [|.toy.f!property.u#0|]: false;
     result := 0;
     return;
   }
@@ -1840,9 +1840,9 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|))), loopInvariant = ((int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) ==> int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0))), loopInvariant = ((int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) && int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0) ==> int.ge(|.n#0|, 0)))] |.toy.f!.head#0|: {
-    assert [|.toy.f!fault.inv#0|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
-    assert [|.toy.f!unmodelled.inv#0|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) ==> int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0);
-    assert [|.toy.f!fault.inv#1|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) && int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0) ==> int.ge(|.n#0|, 0);
+    check [|.toy.f!fault.inv#0|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|);
+    check [|.toy.f!unmodelled.inv#0|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) ==> int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0);
+    check [|.toy.f!fault.inv#1|]: int.ge(|.n#0|, 0) && $dyn.type.core.Value..is$dyn.ctor.core.integer(|.v#0|) && int.ge($dyn.type.core.Value..$dyn.field.core.integer.value!(|.v#0|), 0) ==> int.ge(|.n#0|, 0);
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -1916,9 +1916,9 @@ opaque cfg |.toy.f!.entry#0| {
     goto |.toy.f!.head#0|;
   }
   @[loopInvariant = ((int.ge(|.n#0|, 0))), loopInvariant = ((true)), loopInvariant = ((int.ge(|.n#0|, 0) ==> false))] |.toy.f!.head#0|: {
-    assert [|.toy.f!fault.inv#0|]: int.ge(|.n#0|, 0);
-    assert [|.toy.f!unmodelled.inv#0|]: true;
-    assert [|.toy.f!fault.inv#1|]: int.ge(|.n#0|, 0) ==> false;
+    check [|.toy.f!fault.inv#0|]: int.ge(|.n#0|, 0);
+    check [|.toy.f!unmodelled.inv#0|]: true;
+    check [|.toy.f!fault.inv#1|]: int.ge(|.n#0|, 0) ==> false;
     branch (false) goto |.toy.f!.body#0| else goto |.toy.f!.done#0|;
   }
   |.toy.f!.body#0|: {
@@ -2007,13 +2007,13 @@ spec {
   |.toy.step!.up#0|: {
     $dyn.state.count := |.m#0|;
     result := 1;
-    assert [|.toy.step!property@ensures.0^.up#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
+    check [|.toy.step!property@ensures.0^.up#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
     return;
   }
   |.toy.step!.down#0|: {
     $dyn.state.count := |.m#0|;
     result := 2;
-    assert [|.toy.step!property@ensures.0^.down#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
+    check [|.toy.step!property@ensures.0^.down#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
     return;
   }
 };
@@ -2026,7 +2026,7 @@ spec {
     $dyn.state.count := int.add($dyn.state.count, 4);
     call |.toy.step|(|.x#0|, inout $dyn.state.count, out |.r#1|);
     result := |.r#1|;
-    assert [|.toy.once!property@ensures.0^.entry#0: step grows the count by one after four|]: $dyn.state.count == int.add(old $dyn.state.count, 5);
+    check [|.toy.once!property@ensures.0^.entry#0: step grows the count by one after four|]: $dyn.state.count == int.add(old $dyn.state.count, 5);
     return;
   }
 };
@@ -2055,12 +2055,12 @@ spec {
   |.toy.step!.up#0|: {
     $dyn.state.count := |.m#0|;
     result := 1;
-    assert [|.toy.step!property@ensures.0^.up#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
+    check [|.toy.step!property@ensures.0^.up#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
     return;
   }
   |.toy.step!.down#0|: {
     result := 2;
-    assert [|.toy.step!property@ensures.0^.down#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
+    check [|.toy.step!property@ensures.0^.down#0: the count grows by one|]: $dyn.state.count == int.add(old $dyn.state.count, 1);
     return;
   }
 };
@@ -2073,7 +2073,7 @@ spec {
     $dyn.state.count := int.add($dyn.state.count, 4);
     call |.toy.step|(|.x#0|, inout $dyn.state.count, out |.r#1|);
     result := |.r#1|;
-    assert [|.toy.once!property@ensures.0^.entry#0: step grows the count by one after four|]: $dyn.state.count == int.add(old $dyn.state.count, 5);
+    check [|.toy.once!property@ensures.0^.entry#0: step grows the count by one after four|]: $dyn.state.count == int.add(old $dyn.state.count, 5);
     return;
   }
 };
@@ -2245,8 +2245,8 @@ info: program Core;
 procedure |.toy.f| (|.b#0| : bool, out result : bool)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!property.q#0|]: forall |.i#0| : int :: |.b#0|;
-    assert [|.toy.f!fault.q#0|]: forall |.i#0| : int :: !|.b#0|;
+    check [|.toy.f!property.q#0|]: forall |.i#0| : int :: |.b#0|;
+    check [|.toy.f!fault.q#0|]: forall |.i#0| : int :: !|.b#0|;
     var |.q#0| : bool := forall |.i#0| : int :: true;
     result := |.q#0|;
     return;
@@ -2265,7 +2265,7 @@ procedure |.toy.main| (|.x#0| : int, out result : int)
 opaque cfg |.toy.main!.entry#0| {
   |.toy.main!.entry#0|: {
     var |.e#0| : Sequence int := Sequence.empty<int>();
-    assert [|.toy.main!fault.h#1|]: int.le(0, 0) && int.lt(0, Sequence.length(|.e#0|));
+    check [|.toy.main!fault.h#1|]: int.le(0, 0) && int.lt(0, Sequence.length(|.e#0|));
     var |.h#1| : int := |.toy.first|(|.e#0|);
     result := |.h#1|;
     return;
@@ -2279,7 +2279,7 @@ program Core;
 procedure |.toy.first| (|.s#0| : Sequence int, out result : int)
 opaque cfg |.toy.first!.entry#0| {
   |.toy.first!.entry#0|: {
-    assert [|.toy.first!fault.h#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|));
+    check [|.toy.first!fault.h#0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|));
     var |.h#0| : int := Sequence.select!(|.s#0|, 0);
     result := |.h#0|;
     return;
@@ -2331,8 +2331,8 @@ info: program Core;
 procedure |.toy.f| (|.b#0| : bool, out result : int)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!unmodelled.a#0|]: |.b#0|;
-    assert [|.toy.f!property.a#1|]: |.b#0|;
+    check [|.toy.f!unmodelled.a#0|]: |.b#0|;
+    check [|.toy.f!property.a#1|]: |.b#0|;
     result := 0;
     return;
   }
@@ -2409,9 +2409,9 @@ spec {
   ensures [|.toy.f!property@ensures.0|]: true;
   } opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!property.ensures#0|]: true;
+    check [|.toy.f!property.ensures#0|]: true;
     result := |.x#0|;
-    assert [|.toy.f!property@ensures.0^.entry#0|]: true;
+    check [|.toy.f!property@ensures.0^.entry#0|]: true;
     return;
   }
 };
@@ -2448,7 +2448,7 @@ info: program Core;
 procedure |.toy.f| (out result : int)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!fault^.entry#0|]: false;
+    check [|.toy.f!fault^.entry#0|]: false;
     return;
   }
 };
@@ -2535,7 +2535,7 @@ opaque cfg |.toy.spin!.entry#0| {
     goto |.toy.spin!.loop#0|;
   }
   |.toy.spin!.loop#0|: {
-    assert [|.toy.spin!fault.a#0|]: true;
+    check [|.toy.spin!fault.a#0|]: true;
     branch (int.ge(|.x#0|, 0)) goto |.toy.spin!.loop#0| else goto |.toy.spin!.done#0|;
   }
   |.toy.spin!.done#0|: {
@@ -2645,7 +2645,7 @@ function |.toy.f| (|.x#0| : int) : int {
 procedure |.toy.main| (|.x#0| : int, out result : int)
 opaque cfg |.toy.main!.entry#0| {
   |.toy.main!.entry#0|: {
-    assert [|.toy.main!unmodelled.y#0|]: int.ge(|.x#0|, 0);
+    check [|.toy.main!unmodelled.y#0|]: int.ge(|.x#0|, 0);
     var |.y#0| : int := |.toy.f|(|.x#0|);
     result := |.y#0|;
     return;
@@ -2735,7 +2735,7 @@ opaque cfg |.toy.scan!.entry#0| {
     goto |.toy.scan!.head#0|;
   }
   @[loopInvariant = ((int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#0|)) && |.toy.scan$.inv#0$.inv#0$2$value|(Sequence.select!(|.s#0|, |.i#0|))))] |.toy.scan!.head#0|: {
-    assert [|.toy.scan!property.inv#0|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#0|)) && |.toy.scan$.inv#0$.inv#0$2$value|(Sequence.select!(|.s#0|, |.i#0|));
+    check [|.toy.scan!property.inv#0|]: int.le(0, |.i#0|) && int.lt(|.i#0|, Sequence.length(|.s#0|)) && |.toy.scan$.inv#0$.inv#0$2$value|(Sequence.select!(|.s#0|, |.i#0|));
     branch (int.lt(|.i#0|, |.n#0|)) goto |.toy.scan!.body#0| else goto |.toy.scan!.done#0|;
   }
   |.toy.scan!.body#0|: {

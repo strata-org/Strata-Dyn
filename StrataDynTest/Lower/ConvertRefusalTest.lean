@@ -2052,7 +2052,7 @@ info: program Core;
 procedure |.toy.f| (|.m#0| : Map smtString bool, |.n#0| : Map smtString int, out result : bool)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!fault.all#0|]: forall |.k#0| : smtString ::  { |.m#0|[|.k#0|] }
+    check [|.toy.f!fault.all#0|]: forall |.k#0| : smtString ::  { |.m#0|[|.k#0|] }
       |.m#0|[|.k#0|];
     var |.all#0| : bool := forall |.k#0| : smtString ::  { |.m#0|[|.k#0|] }
       int.ge(|.n#0|[|.k#0|], 0);
@@ -2510,7 +2510,7 @@ program Core;
 procedure |.toy.f| (|.c#0| : int, |.k#0| : int, out result : bool)
 opaque cfg |.toy.f!.entry#0| {
   |.toy.f!.entry#0|: {
-    assert [|.toy.f!fault.all#0|]: forall |.j#0| : int :: int.ge(|.j#0|, |.c#0|);
+    check [|.toy.f!fault.all#0|]: forall |.j#0| : int :: int.ge(|.j#0|, |.c#0|);
     var |.all#0| : bool := forall |.j#0| : int :: int.lt(|.j#0|, |.k#0|);
     result := |.all#0|;
     return;
