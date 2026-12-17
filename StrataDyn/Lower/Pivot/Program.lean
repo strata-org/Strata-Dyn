@@ -823,8 +823,19 @@ def fold [Core.Target env] (q : Job env α) (C : Checked env α) (P : Program en
   let fnNames : Std.HashSet String := .ofList (fns.toList.map (·.name.name))
   if cprocs.any fun pc => idle called pc && fnNames.contains pc.header.name.name then
     throw { function := m.name, reason := .internal "a function has an idle procedure's name" }
+  -- The module's functions may call each other in any order. When a procedure calls a later
+  -- one, the procedures, placed last, form one Core procedure block, tagged with the name of
+  -- its first member.
+  let live := (cprocs.filter (!idle called ·)).toList
+  let liveNames : Std.HashSet String := .ofList (live.map (·.header.name.name))
+  let forward := (live.foldl (init := (({} : Std.HashSet String), false)) fun (seen, fwd) p =>
+    let seen := seen.insert p.header.name.name
+    (seen, fwd || p.callSites.any fun cs =>
+      liveNames.contains cs.procName && !seen.contains cs.procName)).2
+  let tag := (live.head?.map (·.header.name.name)).getD ""
+  let liveDecls := live.map (Core.Decl.proc · md)
   return { program := { decls := types.map (.type · md) ++ fns.toList.map (.func · md) ++
-                          (cprocs.filter (!idle called ·)).toList.map (.proc · md) }
+                          if forward then liveDecls.map (·.withProcBlockTag tag) else liveDecls }
            state := C.state, approximate := q.stage.approximate
            statements := statements ++ procs.flatMap (·.statements)
            invariants := procs.flatMap (·.invariants)
