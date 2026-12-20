@@ -9,34 +9,25 @@ public import StrataDyn.Core.Accessors
 
 set_option autoImplicit false
 
-/-! # Choices and facts, as the lowering writes them
+/-! # Values and facts, as the lowering writes them
 
 What the conversion to Core reads off single instructions of the vocabulary
-(`StrataDyn/Core/Vocab.lean`): which operations choose their result, and how a fact stands
+(`StrataDyn/Core/Vocab.lean`): which instructions compute a value, and how a fact stands
 beside the assertion it restates.  A fact the lowering checks is an assertion then the
 assumption of the same condition; with the check off it is the assumption alone, a *bare* fact.
 -/
 
 namespace Strata.Dyn.Lower
 
-/-- The operations that choose their result whatever their operands: the havocs and
-`core.initial`.  A datatype's initial value does not: it is the constructor its rule
-returns. -/
-public def choices : Array Name :=
-  #[Core.Vocab.chooseInt.name, Core.Vocab.chooseBool.name, Core.Vocab.choose.name,
-    Core.Vocab.initial.name]
-
-/-- Whether `name` is one of `choices`. -/
-public def chooses (name : Name) : Bool := choices.contains name
-
 /-- Whether `i` computes a value an expression may stand for: it at most reads the state, has no
-successors, neither chooses its result (`chooses`) nor makes a cell (`base.refNew`, whose effect
-is `pure` though a run allocates it and Core states it). -/
+successors, does not choose its result afresh (its signature's mark is not `havoc`), and does not
+make a cell (`base.refNew`, whose effect is `pure` though a run allocates it and Core states
+it). -/
 public def computesValue {env : Env Unit} [base ≼ env] {α : Type} (i : Instruction env α) : Bool :=
   match i with
   | .const .. => true
   | .apply _ _ r _ _ succs _ =>
-    (i.effect == .pure || i.effect == .reads) && succs.isEmpty && !chooses r.name &&
+    (i.effect == .pure || i.effect == .reads) && succs.isEmpty && i.mark != .havoc &&
       r.name != (Base.refNew.ref (e := env)).name
 
 section

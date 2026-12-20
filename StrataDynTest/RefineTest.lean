@@ -282,7 +282,8 @@ private theorem t_le_s : t ≤ s := show Env.LeBy _ t s from
         apply InsnSig.EqUpToAnn.of_toRaw <;>
           (try simp only [Env.typeParams_caseSig, Env.argTypes_caseSig,
             Env.variadic_caseSig, Env.returnType_caseSig, Env.regions_caseSig,
-            Env.succs_caseSig, Env.effect_caseSig, Env.verification_caseSig, Env.whenRun_caseSig, boxCaseSig, Array.map_empty,
+            Env.succs_caseSig, Env.effect_caseSig, Env.verification_caseSig, Env.whenRun_caseSig,
+            Env.mark_caseSig, boxCaseSig, Array.map_empty,
             Option.map_none]) <;>
           first
           | rfl
@@ -296,7 +297,8 @@ private theorem t_le_s : t ≤ s := show Env.LeBy _ t s from
         apply InsnSig.EqUpToAnn.of_toRaw <;>
           (try simp only [Env.typeParams_ctorSig, Env.argTypes_ctorSig,
             Env.variadic_ctorSig, Env.returnType_ctorSig, Env.regions_ctorSig,
-            Env.succs_ctorSig, Env.effect_ctorSig, Env.verification_ctorSig, Env.whenRun_ctorSig, mkSig, Array.map_empty,
+            Env.succs_ctorSig, Env.effect_ctorSig, Env.verification_ctorSig, Env.whenRun_ctorSig,
+            Env.mark_ctorSig, mkSig, Array.map_empty,
             Option.map_none]) <;>
           first
           | rfl

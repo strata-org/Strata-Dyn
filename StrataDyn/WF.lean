@@ -663,6 +663,12 @@ top-level blocks and the exit.  No transfer names an entry block, the function's
   | @Instruction.apply _ _ _ _ isig .. => isig.effect
   | .const .. => .pure
 
+/-- The result mark of the operation the instruction applies: its signature's.  A constant's
+is `none`: its value is the literal. -/
+@[expose] def Instruction.mark {env : Env Unit} {α : Type} : Instruction env α → ResultMark
+  | @Instruction.apply _ _ _ _ isig .. => isig.mark
+  | .const .. => .none
+
 /-- The effect of the operation the terminator applies: its signature's. -/
 @[expose] def Terminator.effect {env : Env Unit} {α : Type} : Terminator env α → Effect
   | @Terminator.apply _ _ _ isig .. => isig.effect

@@ -46,8 +46,9 @@ and returns what the checker returns:
   which has no precondition of its own;
   an assertion of a kind (`Core.AssertKind`) as `assert` and an assumption under a
   justification (`Core.Justification`) as `assume`, each labelled as below ("Labels");
-  `core.chooseInt`, `chooseBool`, `choose` and `core.initial` as a havoc of the result, a
-  local declared without a value; a datatype's initial value (`Core.Policy.initialName`) as the
+  an operation whose signature marks its result `havoc` (the vocabulary's `chooseInt`,
+  `chooseBool`, `choose` and `initial`) as a havoc of the result, a local declared without a
+  value; a datatype's initial value (`Core.Policy.initialName`) as the
   constructor its rule returns; a cell's `refNew` as the
   `init` of a local of the cell's content type with the initial value, `refGet` and `refSet` as
   reads and assignments of that local; `const @f` with `base.callCode` as a `call` of the

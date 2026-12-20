@@ -173,14 +173,14 @@ public environment Vocab extends Base where
   pure insn assumeDowncast (cond : Bool) : Unit
   /-- An initial value of a type without another: what a cell holds before its first write.
   Its rule is a gap. -/
-  pure insn initial [a] : a
+  reads havoc insn initial [a] : a
   /-- An integer chosen by the run's oracle: the havoc of an integer. -/
-  pure insn chooseInt : Int
+  reads havoc insn chooseInt : Int
   /-- A boolean chosen by the run's oracle: the havoc of a boolean. -/
-  pure insn chooseBool : Bool
+  reads havoc insn chooseBool : Bool
   /-- The havoc of a value of any type.  Its rule is a gap: a havoc of a non-primitive is for
   verification and never executes. -/
-  pure insn choose [a] : a
+  reads havoc insn choose [a] : a
   /-- The havoc of the state: whatever an operation of which nothing is known may change is
   chosen.  Which variables those are is the policy's, and the threading of the heap writes
   them out.  Its rule is a gap. -/

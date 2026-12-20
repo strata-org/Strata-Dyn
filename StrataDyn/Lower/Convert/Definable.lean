@@ -57,11 +57,11 @@ variable {env : Env Unit} [base ≼ env] [Core.Vocab.env ≼ env] {α : Type}
 that do: it has a body that returns on some path and no contract; no block of it is on a cycle;
 every block ends in a jump, a branch or `unreachable`; a code constant is read only as a call's
 callee, Core having no value of one; and every instruction is a constant, a call of a function
-of `defined`, or applies, without successors or regions, an operation
-without effect that neither chooses its result, makes a cell, nor assumes anything but a
-downcast or what the assertion just before it checks.  So it allocates nothing, and reads no
-state where the target declares its state operations with effects (the pivot's `definitions`
-keeps one that does a procedure on any target), makes no choice, has no loop, does not recurse,
+of `defined`, or applies, without successors or regions, an operation without effect that
+neither chooses its result (a `havoc` mark), makes a cell, nor assumes anything but a downcast or
+what the assertion just before it checks.  So it allocates nothing, and reads no state where the
+target declares its state operations with effects (the pivot's `definitions` keeps one that does
+a procedure on any target), makes no choice, has no loop, does not recurse,
 calls only such functions, and blocks a run only at a downcast, which the definition takes as
 known on the rest of its path (`Place.definition`): trusted, and not checked by a run of the
 definition. -/
@@ -69,6 +69,7 @@ def unfoldableGiven (defined : Array Name) (fn : Func env α) : Bool :=
   let callee := codeConstants fn.blocks.toList
   let value (vs : Array ValId) : Bool := vs.any (callee.contains ·)
   let effectFree {isig : InsnSig env} (_ : InsnRef env isig) : Bool := isig.effect == .pure
+  let havoc {isig : InsnSig env} (_ : InsnRef env isig) : Bool := isig.mark == .havoc
   -- An assumption blocks a run where it fails, which an expression cannot: only one that
   -- restates the assertion before it, which fails first, or a downcast, a path condition of
   -- the definition, qualifies.
@@ -84,7 +85,7 @@ def unfoldableGiven (defined : Array Name) (fn : Func env α) : Bool :=
         succs.isEmpty && regions.isEmpty &&
           if r.name == (Base.callCode.ref (e := env)).name then
             ((args[0]? >>= (callee[·]?)).map defined.contains).getD false && !value (args.extract 1)
-          else !value args && effectFree r && !Lower.chooses r.name && !assumes b k r.name &&
+          else !value args && effectFree r && !havoc r && !assumes b k r.name &&
             r.name != (Base.refNew.ref (e := env)).name
 
 /-- The functions of `fns` that reach Core as functions with definitions (`unfoldableGiven`),

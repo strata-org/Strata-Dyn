@@ -64,6 +64,13 @@ verification, a whole-run claim; `verification whenRun` marks a when-run claim
 (`docs/Dyn.md` §1). -/
 syntax dynVerification := &"verification" (&"whenRun")?
 
+/-- A result mark: `open` (fixed per model, unknown to the program) or `havoc` (chosen afresh at
+each execution).  It comes after an explicit effect: `pure open insn`, `reads havoc insn`. -/
+syntax dynMark := &"open" <|> &"havoc"
+
+/-- An instruction's effect, and its result mark if it has one. -/
+syntax dynEffectMark := dynEffect (dynMark)?
+
 /-- A type parameter of a `type` or `data`: `(+a)` is positive, `(a)` is not.  `(a : list)`
 ranges over lists of types. -/
 syntax dynTyParam := "(" ("+")? ident (" : " &"list")? ")"
@@ -94,10 +101,11 @@ types. -/
 syntax dynInsnParams := "[" (ident <|> dynListParams)+ "]"
 /-- `insn n [a (cs : list)] (x : τ) (*xs : τ) (&r (p : τ) : σ) (^k (y : τ)) : τ`: a
 primitive instruction.  A `terminal insn` has no result type.  The grammar makes it optional
-for both; the elaborator demands it of exactly the non-terminal ones.  An effect comes first:
-`pure insn`, `pure terminal insn`. -/
-syntax (name := declInsn) (docComment)? (dynEffect)? (dynVerification)? (dynTerminal)? &"insn" ident
-  (dynAs)? (dynInsnParams)? dynBinder* (" : " dynTy)? : dynDecl
+for both; the elaborator demands it of exactly the non-terminal ones.  An effect comes first,
+then a result mark if any, then `verification`: `pure insn`, `pure terminal insn`,
+`pure open insn`, `reads havoc insn`, `pure verification insn`. -/
+syntax (name := declInsn) (docComment)? (dynEffectMark)? (dynVerification)? (dynTerminal)?
+  &"insn" ident (dynAs)? (dynInsnParams)? dynBinder* (" : " dynTy)? : dynDecl
 /-- `def`: a defined instruction.  Reserved: it parses, and the elaborator rejects it. -/
 syntax (name := declDef) (docComment)? "def " ident (dynAs)? (dynInsnParams)?
   dynBinder* " : " dynTy (" := " term)? : dynDecl

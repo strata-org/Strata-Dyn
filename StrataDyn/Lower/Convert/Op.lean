@@ -332,7 +332,7 @@ inductive Op (env : Env Unit) : Sig → Type where
   | asserts (kind : Core.AssertKind) : Op env (.values 1)
   /-- An assumption under a justification. -/
   | assumes (why : Core.Justification) : Op env (.values 1)
-  /-- A choice (`Lower.chooses`). -/
+  /-- A havoc: an operation whose signature marks its result `havoc`. -/
   | chooses : Op env (.values 0)
   /-- The initial value of the datatype `data`, the constructor its rule returns. -/
   | initial (data : Name) : Op env .initial
@@ -377,7 +377,8 @@ def ByName.at {env : Env Unit} (name : Name) (n : Nat) (b : ByName env) :
 variable the name reads found by `getter` and the one it writes by `setter`. -/
 def classifyWith (env : Env Unit) (getter setter : Name → Option (Lower.StateVar env))
     (policy : Core.Policy) (accessors : Core.Accessors) (name : Name) : ByName env :=
-  if let some v := getter name then .op ⟨_, .varGet v⟩
+  if env.markOf name == .havoc then .op ⟨_, .chooses⟩
+  else if let some v := getter name then .op ⟨_, .varGet v⟩
   else if let some v := setter name then .op ⟨_, .varSet v⟩
   else if let some ⟨_, p⟩ := Prim.ofName? name then .op ⟨_, .prim p⟩
   else if policy.isMapConst name then .op ⟨_, .mapConst⟩
@@ -385,7 +386,6 @@ def classifyWith (env : Env Unit) (getter setter : Name → Option (Lower.StateV
   else if name == Core.Vocab.seqUpdate.name then .op ⟨_, .seqAt .update⟩
   else if let some kind := Core.AssertKind.of? name then .op ⟨_, .asserts kind⟩
   else if let some why := Core.Justification.of? name then .op ⟨_, .assumes why⟩
-  else if Lower.chooses name then .op ⟨_, .chooses⟩
   else if let some data := accessors.initials[name]? then .op ⟨_, .initial data⟩
   else if name == Core.Vocab.callState.name then .op ⟨_, .callState⟩
   else if name == Core.Vocab.atCall.name then .op ⟨_, .atCall⟩
@@ -494,15 +494,17 @@ structure Tables (env : Env Unit) where
     M = nameIndex env policy accessors vars } := ⟨_, rfl⟩
 
 /-- **The one dispatch**: what the operation `r`, applied to `n` operands, is, if it has a Core
-form; the tests in the order the names they read could overlap: a state variable's read and
-write, the vocabulary's operators, a constant map, a sequence's read and update, an assertion,
-an assumption, a choice, an initial value, the state at the call, the base's cells and calls, a
-constructor, then a tester before a selector. -/
+form; first a havoc, by its signature's mark, whatever its name; then the tests in the order the
+names they read could overlap: a state variable's read and write, the vocabulary's operators, a
+constant map, a sequence's read and update, an assertion, an assumption, an initial value, the
+state at the call, the base's cells and calls, a constructor, then a tester before a
+selector. -/
 def Tables.classify (T : Tables env) {isig : InsnSig env} (r : InsnRef env isig) (n : Nat) :
     Option (Σ sig, Op env sig) :=
   let name := r.name
   let is {isig' : InsnSig env} (ref : InsnRef env isig') : Bool := name == ref.name
-  if let some v := T.vars.find? (·.get == name) then some ⟨_, .varGet v⟩
+  if isig.mark == .havoc then some ⟨_, .chooses⟩
+  else if let some v := T.vars.find? (·.get == name) then some ⟨_, .varGet v⟩
   else if let some v := T.vars.find? (·.set == name) then some ⟨_, .varSet v⟩
   else if let some ⟨_, p⟩ := Prim.ofName? name then some ⟨_, .prim p⟩
   else if T.policy.isMapConst name then some ⟨_, .mapConst⟩
@@ -510,7 +512,6 @@ def Tables.classify (T : Tables env) {isig : InsnSig env} (r : InsnRef env isig)
   else if is (Core.Vocab.seqUpdate.ref (e := env)) then some ⟨_, .seqAt .update⟩
   else if let some kind := Core.AssertKind.of? name then some ⟨_, .asserts kind⟩
   else if let some why := Core.Justification.of? name then some ⟨_, .assumes why⟩
-  else if Lower.chooses name then some ⟨_, .chooses⟩
   else if let some data := T.accessors.initials[name]? then some ⟨_, .initial data⟩
   else if is (Core.Vocab.callState.ref (e := env)) then some ⟨_, .callState⟩
   else if is (Core.Vocab.atCall.ref (e := env)) then some ⟨_, .atCall⟩
@@ -528,6 +529,7 @@ theorem Tables.classify_eq_classifyName (T : Tables env) {isig : InsnSig env}
     (r : InsnRef env isig) (n : Nat) :
     T.classify r n = (classifyName env T.policy T.accessors T.vars r.name).at r.name n := by
   unfold Tables.classify classifyName classifyWith
+  rw [← InsnRef.mark_eq r]
   simp only [InsnRef.ctorAddr?_eq,
     show (Core.Vocab.seqSelect.ref (e := env)).name = Core.Vocab.seqSelect.name from rfl,
     show (Core.Vocab.seqUpdate.ref (e := env)).name = Core.Vocab.seqUpdate.name from rfl,
@@ -538,6 +540,7 @@ theorem Tables.classify_eq_classifyName (T : Tables env) {isig : InsnSig env}
     show (Base.refSet.ref (e := env)).name = Base.refSet.name from rfl,
     show (Base.callCode.ref (e := env)).name = Base.callCode.name from rfl]
   -- Both sides now test the same terms in the same order: take each in turn.
+  generalize (env.markOf r.name == .havoc) = a₀
   generalize T.vars.find? (·.get == r.name) = a₁
   generalize T.vars.find? (·.set == r.name) = a₂
   generalize Prim.ofName? r.name = a₃
@@ -546,7 +549,6 @@ theorem Tables.classify_eq_classifyName (T : Tables env) {isig : InsnSig env}
   generalize (r.name == Core.Vocab.seqUpdate.name) = a₆
   generalize Core.AssertKind.of? r.name = a₇
   generalize Core.Justification.of? r.name = a₈
-  generalize Lower.chooses r.name = a₉
   generalize T.accessors.initials[r.name]? = a₁₀
   generalize (r.name == Core.Vocab.callState.name) = a₁₁
   generalize (r.name == Core.Vocab.atCall.name) = a₁₂
@@ -557,6 +559,7 @@ theorem Tables.classify_eq_classifyName (T : Tables env) {isig : InsnSig env}
   generalize (env.ctorAddr? r.name).isSome = a₁₇
   generalize T.accessors.testers[r.name]? = a₁₈
   generalize T.accessors.selectors[r.name]? = a₁₉
+  cases a₀ <;> try rfl
   cases a₁ <;> try rfl
   cases a₂ <;> try rfl
   cases a₃ <;> try rfl
@@ -565,7 +568,6 @@ theorem Tables.classify_eq_classifyName (T : Tables env) {isig : InsnSig env}
   cases a₆ <;> try rfl
   cases a₇ <;> try rfl
   cases a₈ <;> try rfl
-  cases a₉ <;> try rfl
   cases a₁₀ <;> try rfl
   cases a₁₁ <;> try rfl
   cases a₁₂ <;> try rfl

@@ -135,10 +135,10 @@ variable [Core.Vocab.env ≼ env]
 
 /-- Whether `i` computes a value that a head's items may be over: a literal, or an application
 without successors that at most reads the state, whose regions are logical, and that neither
-chooses (`chooses`), makes a cell, calls, marks the state at a call nor states anything.  Within
-its regions the same, but that an assertion of kind `fault` states the domain of what it guards:
-an obligation of another kind, a quantified property say, is checked where it stands, and no
-item may be promoted across it. -/
+chooses its result afresh (a `havoc` mark), makes a cell, calls, marks the state at a call nor
+states anything.  Within its regions the same, but that an assertion of kind `fault` states the
+domain of what it guards: an obligation of another kind, a quantified property say, is checked
+where it stands, and no item may be promoted across it. -/
 private def computes (i : Instruction env α) : Bool :=
   let computing (nested : Bool) (j : Instruction env α) : Bool :=
     match j with

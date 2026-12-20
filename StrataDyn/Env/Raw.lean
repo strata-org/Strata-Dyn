@@ -63,7 +63,8 @@ it leaves only by a successor, and it produces no result.  One with a return typ
 through to the next instruction, and may also transfer to any successor.
 
 Its effect bounds what the operation itself may do, its regions aside; `writes` unless it says
-otherwise.
+otherwise.  Its mark says how its result is given beyond its rule (`ResultMark`): `open` (fixed per
+model) or `havoc` (chosen afresh at each execution); `none` unless it says otherwise.
 
 A verification instruction has no run-time effect: it states a claim for verification.  A pass
 that prepares a program only for execution may remove it; when its result is `base.Unit`, the
@@ -92,6 +93,7 @@ structure InsnDecl.Raw (α : Type) where
   /-- Whether the claim of a verification instruction is a when-run claim, made only on the runs
   that reach it; otherwise it is a whole-run claim (`docs/Dyn.md` §1). -/
   whenRun : Bool := false
+  mark : ResultMark := .none
   kind : InsnKind := .decl
 deriving DecidableEq
 
@@ -108,6 +110,11 @@ but its result. -/
 /-- Whether the instruction ends its block: it has no return type. -/
 @[expose, reducible] def InsnDecl.Raw.terminal {α : Type} (d : InsnDecl.Raw α) : Bool :=
   d.returnType.isNone
+
+/-- Whether the declaration's shape allows its result mark (`ResultMark.shapeOK`). -/
+@[expose] def InsnDecl.Raw.markShapeOK {α : Type} (d : InsnDecl.Raw α) : Bool :=
+  d.mark.shapeOK d.effect d.argTypes.size d.variadic.isSome d.returnType.isSome d.regions.size
+    d.succs.size
 
 /-- The declaration with its annotation erased: everything well-formedness compares. -/
 @[expose] def InsnDecl.Raw.erase {α : Type} (d : InsnDecl.Raw α) : InsnDecl.Raw Unit :=

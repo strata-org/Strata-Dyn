@@ -311,6 +311,33 @@ instance (a b : Effect) : Decidable (a < b) := inferInstanceAs (Decidable (a.ran
 
 end Effect
 
+/-- How an operation's result is given beyond its rule: by the rule alone, fixed per model, or
+chosen afresh at each execution.  A mark carries no value: an open operation's fixed results are
+its rule's, which leaves the others open. -/
+inductive ResultMark where
+  /-- By its rule alone. -/
+  | none
+  /-- Fixed per model: the same operands give the same result in one model, and the rule leaves
+  some results open, as a gap. -/
+  | «open»
+  /-- Chosen afresh at each execution: a havoc. -/
+  | havoc
+deriving DecidableEq, Repr
+
+/-- `none`, the mark a declaration without one has. -/
+instance : Inhabited ResultMark := ⟨.none⟩
+
+/-- Whether a declaration of the effect `effect`, with `args` operands, a variadic or not, a
+result or not, `regions` regions and `succs` successors, may carry the mark: an open result is
+`pure` and depends on the operands alone, with no variadic, region or successor; a havoc `reads`,
+with a result and no operand, variadic, region or successor.  It matches on the mark first, so
+that `none` decides in one step. -/
+def ResultMark.shapeOK : ResultMark → (effect : Effect) → (args : Nat) → (variadic result : Bool) →
+    (regions succs : Nat) → Bool
+  | .none, _, _, _, _, _, _ => true
+  | .open, e, _, v, r, rs, ss => e == .pure && r && !v && rs == 0 && ss == 0
+  | .havoc, e, a, v, r, rs, ss => e == .reads && r && a == 0 && !v && rs == 0 && ss == 0
+
 end
 
 /-! ### Changing the type representation

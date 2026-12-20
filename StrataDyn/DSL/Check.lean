@@ -96,6 +96,10 @@ structure OpD where
   verification : Bool := false
   /-- Whether `verification whenRun` marks it: its claim is a when-run claim. -/
   whenRun : Bool := false
+  /-- Its result mark: the keyword's, or `none` without one. -/
+  mark : Strata.Dyn.ResultMark
+  /-- Where an error about the mark points: the mark keyword, or the name without one. -/
+  markRef : Syntax
   terminal : Bool
   /-- Name, syntax, kind. -/
   typeParams : Array (String × Syntax × Kind)
@@ -247,6 +251,21 @@ def readEffect (eff? : Option (TSyntax `Strata.Dyn.DSL.dynEffect)) : Strata.Dyn.
   | some "calls" => .calls
   | _ => .writes
 
+/-- Read an `insn`'s result mark keyword: `none` without one. -/
+def readMark (mark? : Option (TSyntax `Strata.Dyn.DSL.dynMark)) : Strata.Dyn.ResultMark :=
+  match (mark?.bind (·.raw.find? Syntax.isAtom)).map Syntax.getAtomVal with
+  | some "open" => .open
+  | some "havoc" => .havoc
+  | _ => .none
+
+/-- What a result mark demands of an instruction's shape, as `ResultMark.shapeOK` decides. -/
+def markShapeMsg : Strata.Dyn.ResultMark → String
+  | .open => "an `open` instruction is `pure` and has a result, and takes no variadic, regions \
+      or successors"
+  | .havoc => "a `havoc` instruction is `reads` and has a result, and takes no operands, \
+      variadic, regions or successors"
+  | .none => ""
+
 /-- Read an `insn`'s type parameters. -/
 def readInsnParams (tps? : Option (TSyntax `Strata.Dyn.DSL.dynInsnParams)) :
     Array (String × Syntax × Kind) :=
@@ -305,9 +324,13 @@ partial def collectDecl (d : TSyntax `dynDecl) (group? : Option (IO.Ref (Array T
     let c ← declare envShort ancestorNames reserved s n (readAs as?) doc?
       (generated := if params.isEmpty then [n.getId ++ `con] else [])
     modify (·.push (.abbrev { c, params, body }))
-  | `(dynDecl| $[$doc?:docComment]? $[$eff?:dynEffect]? $[$ver?:dynVerification]?
+  | `(dynDecl| $[$doc?:docComment]? $[$em?:dynEffectMark]? $[$ver?:dynVerification]?
         $[$term?:dynTerminal]? insn
         $n:ident $[$as?:dynAs]? $[$tps?:dynInsnParams]? $bs:dynBinder* $[: $ret?]?) =>
+    let (eff?, mark?) : Option (TSyntax `Strata.Dyn.DSL.dynEffect) ×
+        Option (TSyntax `Strata.Dyn.DSL.dynMark) := match em? with
+      | some em => (some ⟨em.raw[0]⟩, em.raw[1].getOptional?.map (⟨·⟩))
+      | none => (none, none)
     let c ← declare envShort ancestorNames reserved s n (readAs as?) doc?
       (generated := opGenerated n.getId)
     let typeParams := readInsnParams tps?
@@ -325,8 +348,10 @@ partial def collectDecl (d : TSyntax `dynDecl) (group? : Option (IO.Ref (Array T
     let whenRun := ver?.any fun v => match v with
       | `(dynVerification| verification whenRun) => true
       | _ => false
-    modify (·.push (.op { c, effect, verification := ver?.isSome, whenRun, terminal := term?.isSome,
-                          typeParams, binders := bs, ret := ret? }))
+    let mark := readMark mark?
+    let markRef := (mark?.map (·.raw)).getD n.raw
+    modify (·.push (.op { c, effect, mark, markRef, verification := ver?.isSome, whenRun,
+                          terminal := term?.isSome, typeParams, binders := bs, ret := ret? }))
   | `(dynDecl| namespace $n:ident) =>
     modify fun st =>
       { st with frames := st.frames.push { name := n.getId, ref := n, opens := #[] } }
@@ -726,6 +751,10 @@ def resolveOp (rc : ResolveCtx) (known : Std.HashMap Name Known) (d : OpD) :
   let ret : Option (Option Ty) ← match d.ret with
     | some t => pure ((← resolveTy rc ctx known vars t).map some)
     | none => pure (some none)
+  -- Checked once the binders resolve, so that the sizes it reads are the signature's.
+  if !(← get) && !d.mark.shapeOK d.effect args.size variadic.isSome d.ret.isSome regions.size
+      succs.size then
+    err d.markRef (markShapeMsg d.mark)
   let failed ← get
   set (errsBefore || failed)
   if failed then return none
@@ -793,7 +822,7 @@ def caseOp (d : TypeD) (rcs : Array RCtor) :
              doc? := some (mkDoc s!"Eliminate a `{en}`: one successor per constructor, in \
                declaration order, each receiving its constructor's fields."),
              ctx := d.c.ctx }
-      effect := .pure, terminal := true,
+      effect := .pure, mark := .none, markRef := d.c.ref, terminal := true,
       typeParams := d.params.map (fun (x, r, _, k) => (x, r, k)),
       binders := #[],
       ret := none }
