@@ -319,17 +319,17 @@ clause *holds* when that value is true, and is *refuted* when it is false.
   exit, and a call may also not return.
 * A region that is not unsupported (below) is *well defined* in a state when, run there, it
   terminates and returns the same value on every run, equal as values, not only up to what the
-  runs allocate. It is not well defined when some run reaches `unreachable` or another failure
-  that no failure successor takes, reaches an assumption that is false, does not terminate, or
-  returns another value. An operation's meaning may assume something of its operands, such as
+  runs allocate. It is not well defined when no run of it returns a value: each run reaches
+  `unreachable` or another failure that no failure successor takes, reaches an assumption that is
+  false, or does not terminate. An operation's meaning may assume something of its operands, such as
   that an index is in range. Where the assumption fails, the result is not defined, and a region
   that applies the operation there is not well defined. A consumer, such as a verifier, relies on
   nothing from a region that it cannot show well defined: it assumes nothing from it, and a check
   of it fails. This holds for every kind of contract region, so an ill-defined region can only
   lose information.
 * An assumption in a region, such as a downcast, is part of the region's domain, as an
-  operation's assumption about its operands is: where it is false the region is not well defined.
-  So a checked clause fails there and a free one assumes nothing; a strict quantifier whose body
+  operation's assumption about its operands is: where it is false, and no other run of the region
+  returns, the region is not well defined. So a checked clause fails there and a free one assumes nothing; a strict quantifier whose body
   is not well defined at some index is not well defined, while a tolerant one ignores that index;
   and a false assumption in a `base.old`'s region makes the region around it not well defined. In
   a body, an `assume` makes a path infeasible (§4); in a contract region it does not, so a
@@ -337,7 +337,10 @@ clause *holds* when that value is true, and is *refuted* when it is false.
 * A region is *unsupported*, whatever its other runs do, when some run of it reaches a semantic
   gap, allocates a cell, binds a closure's argument, makes a call (through `base.callCode` or a
   `calls` operation), havocs the state, writes a cell or changes the world: the contract semantics
-  gives it no value. Where the first clause of a check that does not hold is unsupported, the run
+  gives it no value. It is unsupported too when some run returns a value but not every run returns
+  that value, as where its runs get different values from an operation that chooses, such as a
+  havoc (**Open and chosen results**): its value would depend on the choice.
+  Where the first clause of a check that does not hold is unsupported, the run
   ends unsupported there, which counts as a failure, never as the clause holding. After a call,
   where an `ensures` clause or the frame is unsupported at some result, the caller's run ends
   unsupported at the call.
@@ -1032,8 +1035,9 @@ A language gives each type a Lean type and each instruction a rule, an ordinary 
 Dyn generates from them a table, and runs modules against it. The rule interface is
 `StrataDyn.Exec` (`StrataDyn/Exec.lean`), and a module that runs programs imports
 `StrataDyn.Exec.Run`. The examples below come from the While example
-(`StrataDyn/Examples/While/Env.lean`) and the test environment `Ex`
-(`StrataDynTest/Exec/TestEnv.lean`).
+(`StrataDyn/Examples/While/Env.lean`), the test environment `Ex`
+(`StrataDynTest/Exec/TestEnv.lean`) and, for open and chosen results, the test environment
+`OpenTest` (`StrataDynTest/ContractSem/OpenEnv.lean`).
 
 ### Rules over Lean types
 
@@ -1071,6 +1075,55 @@ against its instruction's signature and the capabilities it takes, and that no i
 two rules, and each table checks every rule again at its own type rules. Each table also
 checks that its rules run as they are written: the code that runs is the definition that
 proofs read ("Running as proved" below).
+
+### Open and chosen results
+
+An operation's signature may mark how its result is given beyond its rule (`ResultMark`, in
+`StrataDyn/Env/Data.lean`):
+
+* `open`: fixed per model, where a model gives a value at each open point (§5, **Open values:
+  verdicts over models**). In one model, the same operands give the same result; the rule gives
+  the results that every model shares and leaves the others open. An open operation is `pure`,
+  with a result and no variadic operand, region or successor.
+* `havoc`: chosen afresh at each execution, from the whole of its type. A havoc operation is
+  `reads`, since a `pure` tree makes no choice (§5, **Effects and verdicts**), with a result and
+  no operand, variadic operand, region or successor.
+
+The DSL writes the result mark after the effect, and before a `verification` mark. A result
+mark carries no value. An open operation's rule must be `fixedOr` of its fixed result, which
+stops with a gap where the result is open, so that a run gives no evidence at an open point.
+Nothing on the machine checks this; a theory's `OpenKeyAgree` does (§5). A havoc's rule may
+choose where the machine can (`chooseInt`), and otherwise stops with a gap, as at a type that is
+not a primitive:
+
+```lean
+pure open insn div (a b : Int) : Int     -- a / b, open at b = 0
+reads havoc insn pick : Int              -- any integer, at each execution
+
+def divFixed (a b : Int) : Option Int := if b = 0 then none else some (a / b)
+@[dyn_sem OpenTest.div] def div (a b : Int) : Sem ε E Int := fixedOr (divFixed a b)
+@[dyn_sem OpenTest.pick] def pick : Sem ε E Int := chooseInt
+```
+
+An operation is open when its result is a function of its operands that the language leaves
+unspecified: two applications at the same operands give one result, in every run. It is a havoc
+when each execution may give a different result. An operation whose result depends on the state,
+or that calls code, is neither: its effect says so, and its rule says what it does. Where the
+language's implementations give different results, the rule leaves the result open if each
+implementation's result is a function of the operands. Otherwise the result is chosen: by a havoc
+if the operation takes no operand, and else by a rule whose effect allows a choice. The rule never
+fixes one implementation's result. An extern function stays an extern, read by its contract (§5,
+**What contracts mean**): a mark is for operations.
+
+The conversion to Core (§9) reads an instruction as a value that an expression may stand for
+when it at most reads, has no successor, is not marked `havoc` and is not `base.refNew`
+(`Lower.computesValue`). So it relies on a premise of the environments it reads, those that
+extend `Core.Vocab`: a `pure` or `reads` rule that may choose is marked `havoc`, and every other
+`pure` or `reads` rule makes no choice, allocates nothing and updates no world
+(`StrataDynTest/Core/VocabTest.lean` proves it of `Core.Vocab`'s rules). A havoc takes no operand,
+so in such an environment a choice with operands, such as `insn pick (n : Int) : Int`, is declared
+`calls` or `writes`. Other environments may choose at `reads`, as the effects allow (§5,
+**Effects and verdicts**).
 
 ### Types and rules: `@[dyn_type]` and `@[dyn_sem]`
 
@@ -1583,7 +1636,8 @@ certificate, with the lemma `Accounts.bindAll_sat` for `bindAll` (in
 
 This section is about proofs over the runs of linked modules: what a run does when it never
 ends, how the behaviours of two modules compare, and what a run of a certified table may touch.
-Its last part, **What contracts mean**, is about the second semantics, for what a run does not do.
+Its last two parts, **What contracts mean** and **Open values: verdicts over models**, are about the
+second semantics, for what a run does not do.
 
 ### Runs and behaviours
 
@@ -1795,18 +1849,19 @@ clauses mean**), and so what the conversion to Core must keep.
   call, the locations a value names, any state an unknown operation may leave. The machine's
   requests are untouched: a machine rule is read as it is, its requests carried over one for one,
   and only the rules of the operations that are gaps at run time ask the logical questions.
-* **Steps.** The deterministic steps, and the choices: a number, a place for a new cell, a value
-  that holds no ref or closure, a world the interpretation allows. A call checks its `requires`
-  clauses and takes its reply from a *call reading*: by the callee's body, for a chosen set of
-  functions, or by its contract, as any completion that its `ensures` clauses and its `writes`
-  frame allow and that keeps what every call keeps: it satisfies the call law, a parameter of the
-  reading; every live cell stays live with its tag and every captures cell unchanged; and, from
-  sound arguments, the result and the arguments are valid in a sound state. A contract region runs
-  in the same relation, writes nothing and makes no call, and its value is what every run returns.
+* **Steps.** The deterministic steps, and the choices: a number, a place for a new cell, any value
+  of a tag whose values hold no ref or closure, a world the interpretation allows. A call checks
+  its `requires` clauses and takes its reply from a *call reading*: by the callee's body, for a
+  chosen set of functions, or by its contract, as any completion that its `ensures` clauses and its
+  `writes` frame allow and that keeps what every call keeps: it satisfies the call law, a parameter
+  of the reading; every live cell stays live with its tag and every captures cell unchanged; and,
+  from sound arguments, the result and the arguments are valid in a sound state. A contract region
+  runs in the same relation, writes nothing and makes no call, and its value is what every run
+  returns.
 * **Ends.** A run completes, fails at a site with a cause and the chain of calls it came up
-  through, ends unsupported (a gap or an ill-typed step, never evidence of safety), or blocks at a
-  false assumption. The semantics has ends and reached configurations, not behaviours: a run that
-  does not end has only its prefixes.
+  through, ends unsupported (a gap, an ill-typed step, or a contract region whose value depends on
+  a choice; never evidence of safety), or blocks at a false assumption. The semantics has ends and
+  reached configurations, not behaviours: a run that does not end has only its prefixes.
 * **What it does not cover.** A `reads` frame is not read: a function's body may read outside
   it. A ghost reference has no value, so a contract that names one ends ill-typed.
 * **Theorems.** The link theorem lifts the safety of each function, read with its callees by
@@ -1814,11 +1869,16 @@ clauses mean**), and so what the conversion to Core must keep.
   function's contract, but it has premises, about the calls each root makes: no defined function
   has a free `ensures` clause; the roots are procedures (defined functions that the modular
   reading reads by contract, not ones of the chosen set), entered where their `requires` clauses
-  hold and their arguments and state are sound; and at each call that the whole program reads by
-  body and the modular reading by contract, the arguments are sound and every completed run of the
-  callee's body keeps what every call keeps (the call law, the live cells with their tags, the
-  captures, a valid result in a sound state). That last premise is what lets a contract stand for
-  a body, and no class of modules discharges it.
+  are not decided false and their arguments and state are sound; and at each call that the whole
+  program reads by body and the modular reading by contract, the arguments are sound and every
+  completed run of the callee's body keeps what every call keeps (the call law, the live cells
+  with their tags, the captures, a valid result in a sound state). That last premise is what lets
+  a contract stand for a body, and no class of modules discharges it. The modular reading admits a
+  procedure at the same entries as a root, so a function's modular safety (`ModSafe`) asks for the
+  safety of its body also where its `requires` is undefined or unsupported. A proof of the body
+  under its `requires` alone, as a Core procedure check gives, doesn't show it. Where the
+  `requires` is decided at every sound entry (`ReqDecided`), the admitted entries are those where
+  it holds.
 
 The theorem intended between the two, **adequacy**, is its own work: for a closed module that
 links and validates, with its contracts erased, the machine's runs and the contract semantics'
@@ -1830,6 +1890,196 @@ statement about one semantics says nothing of the other. The interpretation is s
 model can induce one: it says what each operation's name links to as a model's index does, keys a
 rule's state as the machine does, chooses where a new cell goes, and may lack the sets of
 locations.
+
+### Open values: verdicts over models
+
+The machine stops with a gap at an open point, and its oracle picks one value at a havoc, so no
+run says what a module does in every model of its open operations. The contract semantics reads
+such a module over a *family of models* (`StrataDyn/ContractSem/Models.lean`), as Strata Core
+reads a program over every interpretation of its uninterpreted functions.
+
+* **Theories.** A theory (`Theory env M`) reads the environment `env` against its own machine
+  table `M` (its `#dyn_sem_table`). It gives the carriers, literals, allocator, locations and parts
+  (`base`), a relation between the machine's values and its own (`rel`), and a declaration at each
+  key, an operation at its type arguments:
+  * a rule (`.rule`), which agrees with the machine's strictly: from related operands it gives a
+    related value where the machine gives one, and stops unsupported where the machine stops with
+    a gap, or where no machine operands are related to its own;
+  * a logical reading (`.logical`), which agrees laxly: it gives a related value where the
+    machine gives one, and is trusted where the machine stops with a gap, or where no machine
+    operands are related to its own, as at a quantifier;
+  * an open declaration (`.open`), with its fixed results: the machine's rule gives each of them
+    at related operands, stops with a gap at every other point, and the theory fixes a result only
+    where the machine fixes a related one. At an open key, distinct machine operands are never
+    related to one payload of the theory, since a model gives one value to each: a theory that read
+    every string as one value would make `g("a") == g("b")` hold in every model (`OpenKeyAgree`;
+    `StrataDynTest/ContractSem/OpenCollapseTest.lean`);
+  * a havoc (`.havoc t`): any value of the tag `t`.
+
+  The theory proves that each declaration fits the operation's mark (a rule or a logical reading
+  only at an unmarked operation, an open declaration only at an open one, a havoc only at a havoc),
+  and has the machine operation's shape. At a key that the theory doesn't declare, every
+  application ends unsupported. Nothing in the types ties `M` to `env`: a theory means something
+  only with its environment's own table.
+* **Models.** A model (`Theory.Model`) gives a value at each open point, a function of the operands
+  that keeps the fixed results. Its interpretation reads an open operation by the model's value, a
+  havoc by the `any` request, and every other key as declared. `Theory.agrees` proves that every
+  model agrees with the machine. A family is a set of models, and `Theory.full` is all of them. A
+  verdict over a smaller family holds only there. A translation whose target relates the values of
+  its open operations, as Core defines `Int.DivT(a, 0)` as `Int.Div(|a|, 0)`, reads a module over
+  the models that its target's models give (`Verified.image_iff`).
+* **Handles.** An open result or a havoc is read only at tags whose values hold no ref or closure
+  (`Ty.freeBy`, with the theory's free heads, `StrataDyn/ContractSem/Free.lean`): a model's value
+  can't name a cell. The theory proves that the parts of a value at a free tag are at free tags,
+  and `NoHandle.of_free` derives that such a value holds no handle. The step answers a request for
+  any value, which a logical reading may make, only at a tag where no value holds a ref or closure,
+  in any state (`AllNoHandle`). At another tag, such as a list of refs, the request ends the run
+  unsupported. If the step answered it there with only the values that hold no handle, a reading
+  that asks for any list of refs would give only the empty list, and a verdict over it could hold
+  vacuously (`StrataDynTest/ContractSem/OpenAnyTest.lean`).
+* **Verdicts.** `Verified` and `Refuted` are per obligation, over a family of systems. `Refuted`
+  shows that an obligation is not verified: some run ends in a failed check or ends unsupported, or
+  an owed invariant isn't true. It is a counterexample only where a property is false, not where a
+  run ends unsupported or a clause is undefined. A module is verified over a family
+  (`Theory.ModuleVerified`) when:
+  * no application is refused: a claim, which no verdict checks (the lowering refuses one too),
+    anywhere in the module, the ghosts' regions included; or an open or havoc operation at a key
+    whose tags may hold a handle, or that has no tags or no operation of the table
+    (`Theory.refuses`, over every block of every function, clauses, frames and binder bodies
+    included);
+  * the clauses have the modes of a well-formed module (`ClauseModes`): `ensures` free exactly at
+    externs, `requires` never free;
+  * every defined function's `requires` is decided at every sound entry, in every member
+    (`RequiresDecided`): it holds, or its first clause that doesn't hold is defined and false. This
+    is the well-definedness of preconditions, as Dafny and Viper check it, and as Strata Core
+    checks it for its own partial functions. The lowering to Core doesn't check that a `requires`
+    is defined: it puts "the `requires` is defined" into the procedure's precondition, which Core
+    assumes at entry;
+  * the family has a member, and in every member, no owed obligation of the whole program fails,
+    every defined function a root, under one call law.
+
+  `ClauseModes` is needed because every call assumes an extern's checked `ensures`, which drops
+  the replies it is undefined at, so a module with one fails `ClauseModes`. The whole program
+  admits a root at every sound entry where its `requires` is not decided false: where it holds,
+  and where it is undefined or unsupported. So `main() requires pick() == 0 { assert(false) }` is
+  refuted at its `assert`, and `sd(x) requires safeDiv(1, x) == 1 || true { ret safeDiv(1, x) }`
+  at its division, from `sd(0)` (`StrataDynTest/ContractSem/OpenRequiresTest.lean`). No legal
+  call reaches these entries: a call of `main()` ends unsupported at its `requires`, and a call of
+  `sd(0)` fails at its `requires`. So a refutation is a
+  counterexample to a legal call only from an entry where the `requires` holds. Neither module is
+  `ModuleVerified`, since `RequiresDecided` fails. A root whose `requires` is decided
+  false at an entry has no admitted entry there, so its obligations are vacuously safe there. A
+  gap anywhere else fails its own check. A per-obligation verdict is
+  conditional on the earlier obligations of its path, as Core's per-assertion results are.
+* **Passes.** A machine pass proof (`Exec.Refines`, `OracleRefines`) is no evidence for any
+  verdict over models, in any module. Only a pass proved in every model carries a verdict: by
+  coverage (`Verified.of_covers`, `Theory.ModuleVerified.of_covers`) or by a simulation of
+  activations (`Verified.of_whole_covers`, `Theory.ModuleVerified.of_whole_covers`, in
+  `StrataDyn/ContractSem/ModelsSim.lean`). For a module verdict, the source module must still meet
+  its own refusals, clause modes and preconditions. In each of these three passes, the target
+  refines its source on the machine, yet the source is refuted and the target is verified
+  (`StrataDynTest/ContractSem/OpenPassTest.lean`):
+  * A pass drops `assert(c == 0)` after `c = div(5, 0)`. On the machine, both runs stop with a gap
+    at the division, and the proof says nothing of what comes after a gap. But in a model where
+    `div(5, 0)` is `1`, the source fails and the target completes.
+  * A pass replaces `x = pick()` with `x = 0`, in a module with no gap. Its proof is
+    `Exec.Refines` with `wrong = False`, which excuses no wrong result: every run of the target is
+    matched by the source's run where `pick` gives `0`. But a verdict reads every value of the
+    havoc, and the source's `assert(x == 0)` fails where `pick` gives `1`.
+  * A pass drops a failing `assert(false)`, in a module with no open operation, havoc or gap. Its
+    proof is `OracleRefines` with the standard wrong results (`Result.Wrong`), which excuse
+    whatever the target does after the source fails. But a verdict counts the failure.
+* **What a havoc means.** A verdict reads a havoc as any value of its tag, at each execution,
+  whether or not the machine's oracle can choose it. A contract region whose runs return
+  different values, as where they read a havoc differently, is unsupported (`Why.chosen`), and so
+  is a universal over such a body, strict or tolerant: a tolerant universal ignores an index only
+  where no run of its body returns. So a check at a universal over such a body is refuted, because
+  the run ends unsupported there, whether or not the universal is nested in another one
+  (`StrataDynTest/ContractSem/OpenTolerantTest.lean`).
+
+A trust may wait for adequacy only if a machine run without a gap reads it. The theorem that this
+list waits for is adequacy per model, in one direction. Unlike adequacy above, it keeps the
+contracts and reads every model of the theory that agrees with the machine's rules: a machine run
+that ends without a gap ends the same way in every such model, or fails or ends unsupported first,
+since the machine doesn't run contracts. A model ends unsupported where it has no rule: at the
+keys that the theory doesn't declare, and at the open or havoc keys whose tags may hold a handle.
+So a module verified over models would have no machine run from an admitted entry that fails
+without a gap, because an unsupported end fails the check at its site. Until the theorem is
+proved, a verdict over models trusts these parts of the theory:
+
+* its `parts`, and so its free heads;
+* its locations and allocator (`Loc`, `refs`, `locTag`, `fresh` and `freshCaps`);
+* its logical readings. Where the machine gives a result, a logical reading agrees with it through
+  `rel`, and `rel` is the theory's own choice at every tag but the unit, Booleans, refs and
+  closures. At integers, floats and strings, the laws relate each literal to the theory's own
+  literal, and the theory may read distinct literals as one value, as OpenCollapseTest's relation
+  does;
+* the correspondence of the carriers: every machine value, world and rule state that a run meets
+  has a related theory one, so that no machine entry falls outside the verdict, and no rule that
+  reads the world agrees vacuously.
+
+Whatever adequacy proves, a verdict also trusts:
+
+* the frame part of the theory's location structure, `live` and `same`, which only the check of a
+  `writes` frame reads (`FrameHolds`). `same := fun _ _ _ => True`, for example, makes every
+  `writes` frame hold, and so does a `live` that holds at no location (`frame_holds` in
+  `StrataDynTest/ContractSem/OpenTheory.lean`);
+* its `havoc`, the worlds that a havoc of the state may give, which only the logical request for
+  any state reads;
+* the marks: in each of the language's implementations, an open operation's result depends only on
+  its operands, and an open or havoc operation gives a value of its tag and changes no state, as
+  its effect says. Dyn's machine can't check this: it stops with a gap at an open point, and its
+  oracle gives one value at a havoc;
+* each logical reading where nothing checks it, where the machine stops with a gap or at operands
+  that no machine operands are related to: it gives what its operation gives in the language that
+  defines the operation, such as Core for `Core.Vocab`. It also changes the state as that operation
+  does: a set, a modification, a new cell, a binding, a world update, any state, and the bracket of
+  the state at the call that `core.callState` and `core.atCall` read. Adequacy compares the
+  machine's runs with the contract semantics' runs, so it can't show this where the machine stops
+  with a gap, as at every `core.same`. A theory of `Core.Vocab` can give a value at the operations
+  whose rules stop with a gap, and that aren't marked, only by a logical reading: the quantifiers,
+  `core.seqContains`, `core.same`, `core.atCall`, `core.callState`, `core.allocated`, `core.noLoc`,
+  `core.objLoc`, `core.anyLoc`, `core.kept`, `core.keptFrozen`, `core.havocState` and
+  `base.cellLoc`. A reading of `core.same` as Lean's equality of the theory's values, for example,
+  is Core's `same` only where those values stand one to one for Core's. With that reading, a theory
+  that reads `"a"` and `"b"` as one string makes `same("a", "b")` true, where Core's is false. With
+  that reading too, a theory that takes the machine's `MapVal` as its map makes
+  `same(mapUpdate(mapUpdate(m, 1, 2), 3, 4), mapUpdate(mapUpdate(m, 3, 4), 1, 2))` false, where it
+  is true in Core's standard map interpretation: the two maps select alike at every key, but a
+  `MapVal` keeps the order of its updates (`OpenCollapseTest.lean`). Where nothing checks a
+  reading, the theory's proof checks only that the reading doesn't block, run the operation again,
+  run a region's body as a frame (a quantifier reads its body only as a value) or call. So a verdict
+  trusts that the theory gives `base.old` no logical reading, until `base.old` gets its own
+  treatment;
+* that `M` is the environment's own machine table;
+* the call law, which must hold of every reply that the real extern gives: a law excludes every
+  reply it rejects, and a law that no reply meets makes the runs after a call vacuous;
+* the head invariants `H`: which are owed, and which invariants each is conditional on. `H` checks
+  an invariant only where every point that it is conditional on holds an invariant that is true
+  there. One conditional on itself never fails (`StrataDynTest/ContractSem/OpenGuardTest.lean`);
+  one conditional on another goes unchecked wherever that other isn't true, owed or not, for
+  example where its value depends on a choice, as `pick() == 0`'s does; and one conditional on a
+  point that holds no invariant never fails.
+
+Whatever adequacy proves, a verdict also trusts that a theory's carrier at each tag stands one to
+one for the values of that type in its target, the language that its environment models. Adequacy
+can't show this, because it compares the theory with the machine, not with the target. It matters
+because havocs, open results, universals and a root's parameters range over the carrier. A target
+value that the carrier misses is never tried, so a verdict can miss a failing run. A carrier value
+that the target lacks can make an assumed universal false, so that the obligations after it hold
+vacuously. A theory that takes the machine's strings, as the test theory of `OpenTheory.lean` does,
+meets this neither for Strata Core nor for CPython. Lean's `String` holds every code point up to
+0x10FFFF except the surrogates, 0xD800 to 0xDFFF. Strata Core's `string`, which a Core-shaped
+environment's strings stand for (**The target environment**), holds the surrogates and stops at
+0x2FFFF, as SMT-LIB's strings do (`Strata.SmtStr`). CPython's `str` holds every code point up to
+0x10FFFF, the surrogates included. So the check that a havoc string holds no code point 0xD800 holds
+over Lean's strings, but fails in Core and in CPython at `"\ud800"`.
+
+The whole program reads every extern by its contract and never enters a callback from one, so a
+module verdict covers the outside entries where the entered function's `requires` holds, not an
+extern's callbacks.
+A later Core form of an open operation must be an uninterpreted function, never a total definition
+with a default value at the open points.
 
 ## 6. Dyn types in Core
 
