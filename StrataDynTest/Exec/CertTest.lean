@@ -8,6 +8,7 @@ public import StrataDynTest.Exec.TestEnv
 public import StrataDyn.Exec.CertTactic
 public import StrataDyn.Exec.CertLink
 public import StrataDyn.Examples.While.Cert
+public import StrataDynTest.ContractSem.OpenEnv
 
 set_option autoImplicit false
 
@@ -29,6 +30,9 @@ its cell holds an `Int`.  `dyn_cert` fails on it and shows the ref it could not 
 such as `ex.mkClo`, which has the shape of Python's `mkClosure` (its failure is pinned below);
 such a rule needs a hand-written certificate, with a lemma for `bindAll` by induction on the list;
 this package has none yet.
+
+`dyn_cert` also proves the certificates of `OpenTest`'s rules, which leave their result open
+(`fixedOr`) or choose it.
 
 The axioms of While's certificate and of linking's theorems are pinned.
 -/
@@ -190,6 +194,44 @@ example : ExSem.model.OpCertified accounts 0 ExSem.impl.ex.mkClo := by
   dyn_cert [accounts, acct, caps]
 
 end
+
+/-! ## Open rules -/
+
+namespace Open
+
+open Strata.Dyn.ContractSemTest
+
+@[expose] public section
+
+/-- Where the refs of a value of `OpenTest`'s tag `t` are. -/
+def acct : (t : Ty) → OpenSem.interp Run t → List Loc
+  | .app 0 [a], x => [.cell x.loc a]
+  | .app 1 [.list ts, r], f => caps (OpenSem.model.at.fnOf (ts := ts) (r := r) f).captured
+  | _, _ => []
+
+/-- `OpenTest`'s accounts. -/
+def accounts : Accounts OpenSem.model.at where
+  acct := acct
+  world _ := []
+  st _ _ := []
+  ref t x := by simp only [acct, RunModel.locOf, cast_eq]
+  fn ts r x := by simp only [acct, caps]
+  unit := rfl
+  bool _ := rfl
+  int _ := rfl
+  float _ := rfl
+  str _ := rfl
+
+end
+
+example : OpenSem.model.OpCertified accounts 0 OpenSem.impl.ot.div := by
+  dyn_cert [accounts, acct, caps]
+example : OpenSem.model.OpCertified accounts 0 OpenSem.impl.ot.f := by
+  dyn_cert [accounts, acct, caps]
+example : OpenSem.model.OpCertified accounts 0 OpenSem.impl.ot.pick := by
+  dyn_cert [accounts, acct, caps]
+
+end Open
 
 /-- info: 'Strata.Dyn.WhileCert.certified' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in

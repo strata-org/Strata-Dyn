@@ -14,6 +14,8 @@ public import StrataDyn.ContractSem.Calls
 public import StrataDyn.ContractSem.Cover
 public import StrataDyn.ContractSem.Link
 public import StrataDyn.ContractSem.Eval
+public import StrataDyn.ContractSem.Agree
+public import StrataDyn.ContractSem.AgreeProps
 
 /-!
 # The contract semantics of Dyn
@@ -34,7 +36,9 @@ call does as a parameter:
 * `ContractSem/Link`: obligations, the whole program, the modular reading and the link theorem;
 * `ContractSem/Eval`: evaluation: equations for the deterministic step's arms that proofs over runs
   use, deterministic runs, a region's value from its runs, and the steps of a choice, a bind and a
-  havoc of the state.
+  havoc of the state;
+* `ContractSem/Agree`: when a machine rule and a reading of it agree, as a rule or as a logical
+  reading; `ContractSem/AgreeProps`: their properties.
 
 `ContractSem/Coverage` (the algebra of coverage) and `ContractSem/Simulation` (one activation
 simulated by another, and the lift to the whole program) are imported on their own.

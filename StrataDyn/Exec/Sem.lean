@@ -488,6 +488,14 @@ with the state `args`. -/
 /-- Stop with `Fault.gap`: the semantics deliberately does not cover this case. -/
 @[inline] def semanticGap (msg : String) : Sem ε E α := .stop (.fault (.gap msg))
 
+/-- The fixed result `r`, or a semantic gap where the result is open: the rule of an operation
+whose result is open on some inputs.  The machine has no result there; a verdict reads one fixed
+value there per model of the environment's theory. -/
+@[inline] def fixedOr (r : Option α) : Sem ε E α :=
+  match r with
+  | some v => .ret v
+  | none => semanticGap "an open result"
+
 /-- Stop with `Fault.failure`: a case the rule's author holds impossible. -/
 @[inline] def semanticFailure (msg : String) : Sem ε E α := .stop (.fault (.failure msg))
 
@@ -518,6 +526,12 @@ def intOfNat (k : Nat) : Int := if k % 2 = 0 then ↑(k / 2) else -↑((k + 1) /
 /-- A semantic gap ends the computation, so nothing bound after it runs. -/
 @[simp] theorem semanticGap_bind (msg : String) (f : α → Sem ε E β) :
     ((semanticGap msg : Sem ε E α) >>= f) = semanticGap msg := rfl
+
+/-- A fixed result is returned. -/
+@[simp] theorem fixedOr_some (v : α) : (fixedOr (some v) : Sem ε E α) = .ret v := rfl
+
+/-- An open result is a semantic gap. -/
+@[simp] theorem fixedOr_none : (fixedOr none : Sem ε E α) = semanticGap "an open result" := rfl
 
 /-- A semantic failure ends the computation, so nothing bound after it runs. -/
 @[simp] theorem semanticFailure_bind (msg : String) (f : α → Sem ε E β) :
