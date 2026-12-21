@@ -154,6 +154,17 @@ example (w' : Γ.W) :
   | update _ _ hgap =>
     cases hgap w' (fun _ h => h) with | fault hf => exact hf rfl
 
+/-- A reading that returns at a world that no machine world stands for doesn't agree strictly:
+there, a strict reading must stop unsupported. -/
+example (w' : Γ.W) :
+    ¬ TreeAgree .strict { ValRel.id Γ with world := fun _ _ => False } (Eq : S → S → Prop)
+      (Eq : Unit → Unit → Prop)
+      (.update fun w => (w, .ret ()) : Tree Γ.I Exec.Run Γ.W rs ps S Unit)
+      (.update fun w => (w, .ret ())) := by
+  intro h
+  cases h with
+  | update _ _ hgap => nomatch hgap w' (fun _ h => h)
+
 end
 
 end Strata.Dyn.ContractSemTest.AgreeTest

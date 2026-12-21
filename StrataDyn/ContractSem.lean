@@ -16,6 +16,11 @@ public import StrataDyn.ContractSem.Link
 public import StrataDyn.ContractSem.Eval
 public import StrataDyn.ContractSem.Agree
 public import StrataDyn.ContractSem.AgreeProps
+public import StrataDyn.ContractSem.Free
+public import StrataDyn.ContractSem.FreeProps
+public import StrataDyn.ContractSem.Coverage
+public import StrataDyn.ContractSem.Models
+public import StrataDyn.ContractSem.ModelsProps
 
 /-!
 # The contract semantics of Dyn
@@ -38,8 +43,13 @@ call does as a parameter:
   use, deterministic runs, a region's value from its runs, and the steps of a choice, a bind and a
   havoc of the state;
 * `ContractSem/Agree`: when a machine rule and a reading of it agree, as a rule or as a logical
-  reading; `ContractSem/AgreeProps`: their properties.
+  reading; `ContractSem/AgreeProps`: their properties;
+* `ContractSem/Free`: the types whose values hold no handle; `ContractSem/FreeProps`: their
+  properties;
+* `ContractSem/Coverage`: the algebra of coverage;
+* `ContractSem/Models`: an environment's theory, its models, and verdicts over a family of models;
+  `ContractSem/ModelsProps`: their properties.
 
-`ContractSem/Coverage` (the algebra of coverage) and `ContractSem/Simulation` (one activation
-simulated by another, and the lift to the whole program) are imported on their own.
+`ContractSem/Simulation` (one activation simulated by another, and the lift to the whole program)
+and `ContractSem/ModelsSim` (verdicts carried through such a simulation) are imported on their own.
 -/

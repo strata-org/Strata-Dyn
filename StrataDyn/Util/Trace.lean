@@ -164,6 +164,15 @@ theorem Reach.tail {s s₁ : S} {c : Config S F} (h : Reach step s (.running s�
   | ended => exact nomatch hc
   | cons hst _ ih => exact .cons hst (ih hc)
 
+/-- **What a state reached reaches is reached.** -/
+theorem Reach.trans {s s₁ : S} {c : Config S F} (h : Reach step s (.running s₁))
+    (h₁ : Reach step s₁ c) : Reach step s c := by
+  generalize hc : Config.running s₁ = c₁ at h
+  induction h with
+  | refl => cases hc; exact h₁
+  | ended => exact nomatch hc
+  | cons hst _ ih => exact .cons hst (ih hc)
+
 /-- Every configuration of a run is reached. -/
 theorem Run.reach {s : S} (r : Run step s) : ∀ n, Reach step s (r.cfg n)
   | 0 => by rw [r.start]; exact .refl s

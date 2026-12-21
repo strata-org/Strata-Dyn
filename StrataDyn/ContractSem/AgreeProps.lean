@@ -14,10 +14,16 @@ set_option autoImplicit false
 * `End.ofFault_eq`: a fault ends a run as `FaultEnd.of` says.
 * `Op.begin_machine`: a machine rule's reading begins with the machine's trees (`implBegin`),
   lifted.
+* `ValRel.id_dyns`, `ValRel.id_dyns_eq`: under the identity relation (`ValRel.id`), lists of
+  values are related exactly to themselves.
 * `TreeAgree.refl`: a machine tree and its lift (`CTree.ofMachine`) agree, in either mode, when the
   reading's carriers, world and rule states are the machine's, under the identity relation
   (`ValRel.id`).
-* `TreeAgree.lax_of_strict`: a strict agreement is a lax one.
+* `BeginAgree.refl`, `BeginAgree.id_operands`: a machine rule and its reading begin with trees that
+  agree under the identity relation, at every operand; `BeginAgree.id_operands_of`: so does any
+  reading that agrees with a wrapper at each list of operands.
+* `TreeAgree.lax_of_strict`: a strict agreement is a lax one; `TreeAgree.mono_res`: agreement is
+  monotone in the relation of results.
 * `TreeAgree.gap_lax`, `gap_strict`, `not_gap_strict_ret`, `not_gap_lax_blocked`,
   `not_gap_lax_again`, `not_gap_lax_region`: a machine gap agrees laxly with a reading that can't
   stop the run, and strictly with one that stops unsupported; strictly with no value, and laxly
@@ -107,9 +113,19 @@ private theorem id_dyn_eq {v v' : Dyn Γ.I} (h : (ValRel.id Γ).dyn v v') : v = 
   exact congrArg _ hx
 
 /-- Under the identity relation, a list of values is related to itself. -/
-private theorem id_dyns : (vs : List (Dyn Γ.I)) → (ValRel.id Γ).dyns vs vs
+theorem id_dyns : (vs : List (Dyn Γ.I)) → (ValRel.id Γ).dyns vs vs
   | [] => trivial
   | v :: vs => ⟨id_dyn v, id_dyns vs⟩
+
+/-- Under the identity relation, related lists of values are equal. -/
+theorem id_dyns_eq : {vs vs' : List (Dyn Γ.I)} → (ValRel.id Γ).dyns vs vs' → vs = vs'
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by rw [id_dyn_eq h, id_dyns_eq hs]
+
+/-- Under the identity relation, equal results are related. -/
+private theorem id_res : ∀ (ret : Option Ty) (x y : Res Γ.I ret), x = y → (ValRel.id Γ).res ret x y
+  | some _, _, _, h => h
+  | none, x, _, _ => nomatch x
 
 /-- Under the identity relation, an exit is related to itself. -/
 private theorem id_exit : {ps : List (List Ty)} → (e : Exit Γ.I ps) → (ValRel.id Γ).exit e e
@@ -201,6 +217,22 @@ theorem TreeAgree.lax_of_strict {t : Tree I Exec.Run W rs ps S X}
   | vis hq _ hgap ih => exact .vis hq ih fun a' ha => (hgap a' ha).lax_of_strict
   | update hw _ hgap ih => exact .update hw ih fun w' hw' => (hgap w' hw').lax_of_strict
 
+/-- **Agreement is monotone in the relation of results.** -/
+theorem TreeAgree.mono_res {md : Mode} {rr' : X → Y → Prop} (hrr : ∀ x y, rr x y → rr' x y)
+    {t : Tree I Exec.Run W rs ps S X} {c : CTree Γ.I Γ.W rs ps S' Y}
+    (h : TreeAgree md R rst rr t c) : TreeAgree md R rst rr' t c := by
+  induction h with
+  | gap hf hc => exact .gap hf hc
+  | fail hf hf' => exact .fail hf hf'
+  | ret h => exact .ret (hrr _ _ h)
+  | exit h => exact .exit h
+  | choose _ ih => exact .choose ih
+  | any pick hpick _ hgap ih => exact .any pick hpick ih hgap
+  | eq _ ih => exact .eq ih
+  | locs e he _ ih => exact .locs e he ih
+  | vis hq _ hgap ih => exact .vis hq ih hgap
+  | update hw _ hgap ih => exact .update hw ih hgap
+
 /-- **A machine gap agrees laxly with a reading that can't stop the run.** -/
 theorem TreeAgree.gap_lax (msg : String) {c : CTree Γ.I Γ.W rs ps S' Y} (hc : LaxSafe c) :
     TreeAgree .lax R rst rr (semanticGap msg : Tree I Exec.Run W rs ps S X) c :=
@@ -286,6 +318,45 @@ theorem TreeAgree.refl {Γ : Interp} (md : Mode) {rs : List (List Ty × Ty)} {ps
       | strict => exact ⟨f, rfl, hf⟩
       | lax => exact .fault (by rw [hf]; decide)
     · exact .fail hf rfl
+
+/-- **A machine rule and its reading begin with trees that agree** under the identity relation, in
+either mode. -/
+theorem BeginAgree.refl (md : Mode) {Γ : Interp} (key : Nat × Array Ty) {s : Shape}
+    (impl : Impl Exec.Run Γ.I Γ.W s (Γ.St key)) (vs : List (Dyn Γ.I)) :
+    BeginAgree md (ValRel.id Γ) key (implBegin impl vs)
+      (Op.begin (Γ := Γ) ⟨s, .machine impl⟩ vs) := by
+  rw [Op.begin_machine]
+  cases implBegin impl vs with
+  | none => trivial
+  | some p =>
+    exact ⟨(TreeAgree.refl md p.1).mono_res (ValRel.id_res s.ret), fun x x' h => by
+      cases h
+      exact (TreeAgree.refl md (p.2 x)).mono_res (ValRel.id_res s.ret)⟩
+
+/-- **A reading agrees with a machine wrapper at every operand** under the identity relation, if
+the two begin with trees that agree at each list of operands: related operands are the same, and
+every list of operands is related to itself.  With a wrapper of the machine's, these are the
+operand conditions of the reading's agreement at its key (`RuleKeyAgree`) for an interpretation at
+the machine's own carriers. -/
+theorem BeginAgree.id_operands_of (md : Mode) {Γ : Interp} (key : Nat × Array Ty)
+    (o : Op Γ.I Γ.W (Γ.St key)) (impl : Impl Exec.Run Γ.I Γ.W o.shape (Γ.St key))
+    (h : ∀ vs, BeginAgree md (ValRel.id Γ) key (implBegin impl vs) (o.begin vs)) :
+    (∀ vs vs', (ValRel.id Γ).dyns vs vs' →
+      BeginAgree md (ValRel.id Γ) key (implBegin impl vs) (o.begin vs')) ∧
+    ∀ vs', (∀ vs, ¬ (ValRel.id Γ).dyns vs vs') → ∀ t a, o.begin vs' = some (t, a) → GapOK md t :=
+  ⟨fun vs _ hv => by cases ValRel.id_dyns_eq hv; exact h vs,
+    fun vs' hv => absurd (ValRel.id_dyns vs') (hv vs')⟩
+
+/-- **A machine rule agrees with its reading at every operand** under the identity relation, in
+either mode (`BeginAgree.id_operands_of` with `BeginAgree.refl`). -/
+theorem BeginAgree.id_operands (md : Mode) {Γ : Interp} (key : Nat × Array Ty) {s : Shape}
+    (impl : Impl Exec.Run Γ.I Γ.W s (Γ.St key)) :
+    (∀ vs vs', (ValRel.id Γ).dyns vs vs' →
+      BeginAgree md (ValRel.id Γ) key (implBegin impl vs)
+        (Op.begin (Γ := Γ) ⟨s, .machine impl⟩ vs')) ∧
+    ∀ vs', (∀ vs, ¬ (ValRel.id Γ).dyns vs vs') → ∀ t a,
+      Op.begin (Γ := Γ) ⟨s, .machine impl⟩ vs' = some (t, a) → GapOK md t :=
+  BeginAgree.id_operands_of md key ⟨s, .machine impl⟩ impl (BeginAgree.refl md key impl)
 
 end
 

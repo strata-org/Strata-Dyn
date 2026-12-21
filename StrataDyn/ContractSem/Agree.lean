@@ -31,10 +31,11 @@ rule agrees with the machine's: from related operands, the two rules' trees agre
   `GapOK` allows.
 
 A `strict` reading is a rule: it gives a value only where the machine gives a related one.  A
-`lax` reading is a logical one (a quantifier's): it agrees with the machine where the machine
-gives a result, and is trusted where the machine has none, both for its value and for any state it
-changes there.  The relation is a `Rel`, so that agreement means something: under a relation with
-no laws, any value would agree with any other.
+`lax` reading gives a value where the machine has none: a logical reading (a quantifier's), an open
+operation's value in a model, or a havoc's choice (`ContractSem/Models`).  It agrees with the
+machine where the machine gives a result, and is trusted where the machine has none, both for its
+value and for any state it changes there.  The relation is a `Rel`, so that agreement means
+something: under a relation with no laws, any value would agree with any other.
 -/
 
 namespace Strata.Dyn.ContractSem
