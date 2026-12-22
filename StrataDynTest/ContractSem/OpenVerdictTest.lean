@@ -531,7 +531,7 @@ theorem twice_refuted : Refuted theory.full
     (fun m => Whole m.interp twiceMod (m.law (cellLaw _ _)) noHeads allRoots)
     fun _ => .check (site "main" 4) :=
   ⟨const 0, trivial, twiceE,
-    ⟨trivial, (by dyn_kernel_rfl), Admitted.mk (by unfold Pre; dyn_kernel_rfl)
+    ⟨trivial, (by dyn_kernel_rfl), Admitted.mk (.inl (by unfold Pre; dyn_kernel_rfl))
       (And.intro (fun _ hx => nomatch hx) (s₀_ok _))⟩,
     trivial, twiceE, [], .root, .inl ⟨_, twice_ends⟩⟩
 

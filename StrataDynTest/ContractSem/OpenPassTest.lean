@@ -976,7 +976,7 @@ theorem once_admitted (m : theory.Model) {d : Entry m.interp twiceMod}
     stateOK_oneFn ((sig_eq m _).trans (twice_sig.trans (once_sig.symm.trans (sig_eq m _).symm)))
       hd.2.2.sound.2
   ⟨trivial, once_defined m d.state,
-    { pre := once_pre m d.state, sound := And.intro (fun _ hx => nomatch hx) hs }⟩
+    { pre := .inl (once_pre m d.state), sound := And.intro (fun _ hx => nomatch hx) hs }⟩
 
 /-- In every model, the target covers the source: each source entry pairs with the target's
 entry from the same state, the source never fails (by its own run), and both return `f(1)`. -/

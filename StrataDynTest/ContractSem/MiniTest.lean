@@ -239,7 +239,7 @@ def noHeads : Heads := ⟨fun _ => False, fun _ => []⟩
 /-- A call of no arguments from the empty state is admitted where its `requires` clauses hold. -/
 theorem admitted {M : Module.Raw E Unit} {e : Entry mini M} (hs : e.state = s₀)
     (ha : e.call.args.toList = []) (hp : Pre mini M e.call e.state) : Admitted mini M e :=
-  ⟨hp, ⟨fun _ h => (by rw [ha] at h; cases h), by rw [hs]; exact s₀_ok⟩⟩
+  ⟨.inl hp, ⟨fun _ h => (by rw [ha] at h; cases h), by rw [hs]; exact s₀_ok⟩⟩
 
 /-- The whole program of `M` from the root `e`. -/
 noncomputable abbrev wholeAt {M : Module.Raw E Unit} (e : Entry mini M) : Sys :=

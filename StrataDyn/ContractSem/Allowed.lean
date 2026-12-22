@@ -26,11 +26,11 @@ A contract denotes a precondition and a completion relation of a typed call.
   makes the contract unread at the call (`Unsupp`), which ends the caller unsupported there.  Such
   a reply need only keep what every call keeps, not satisfy the other clauses, so a contract
   unsupported at some reply that its other clauses exclude is still unread: the reading is
-  conservative.  A clause whose run blocks at a reply, where none of its runs is unsupported, is
-  undefined there: a checked one excludes the reply; a free one lifts only its own restriction, so
-  where its own domain is false the other clauses still decide.
-* **Admitted** entries: the precondition holds, and the arguments are sound: valid in a sound
-  state.
+  conservative.  A clause that blocks at a reply, where none of its runs returns or ends
+  unsupported, is undefined there: a checked one excludes the reply; a free one lifts only its own
+  restriction, so where its own domain is false the other clauses still decide.
+* **Admitted** entries: the precondition is not decided false (it holds, or it is undefined or
+  unsupported, so it excludes nothing), and the arguments are sound: valid in a sound state.
 
 A **sound state** (`StateOK`) is finite, and every value its cells and captures cells hold is
 valid in it, so a value the caller keeps stays valid across a call that keeps the cells' tags.
@@ -102,9 +102,20 @@ def Unsupp (law : Law Γ M) (c : Invocation Γ M) (s : Γ.S) (w : Why) : Prop :=
       SpecVal.bool Γ (Region.den Γ M k.region ⟨c.vals, s, s', 0⟩ [⟨c.ret, v⟩]) = .unsupported w) ∨
       frameOf Γ (den Γ M) c s = .unsupported w)
 
-/-- **An admitted entry**: the precondition holds, and the arguments are sound. -/
+/-- **The entry's `requires` is decided**: it holds, or the first clause that doesn't hold is
+defined and false; not undefined (a failure, a false assumption, a run that doesn't end), and not
+unsupported. -/
+def ReqDecided (e : Entry Γ M) : Prop :=
+  match preVerdict Γ (den Γ M) e.call e.state with
+  | .ok => True
+  | .fails i => ∃ k : Clause env α, e.call.fn.contract.requires.toList[i]? = some k ∧
+      SpecVal.bool Γ (den Γ M k.region ⟨e.call.vals, e.state, e.state, 0⟩ []) = .value false
+  | .unsupported _ => False
+
+/-- **An admitted entry**: the precondition is not decided false (it holds, or it is undefined or
+unsupported, so it excludes nothing), and the arguments are sound. -/
 structure Admitted (e : Entry Γ M) : Prop where
-  pre : Pre Γ M e.call e.state
+  pre : Pre Γ M e.call e.state ∨ ¬ ReqDecided Γ M e
   sound : Sound Γ M e.call e.state
 
 /-- **The call law of cells**: a call of `c` from `s` changes no live cell that no ref reachable

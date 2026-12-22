@@ -689,6 +689,52 @@ info: failed fault
   | .ok (.assertionFailed label) => IO.println label
   | _ => IO.println "no failed assertion"
 
+/-- `head s` requires `s[0] == 1 || true` and returns `s[0]`: the `requires` is true wherever it is
+defined, and not defined at the empty sequence, where its read fails.
+
+This pins a known gap.  The lowering assumes that a `requires` is defined: the range of its read
+is a conjunct of the procedure's precondition, which Core assumes at entry, so the body's assertion
+of the same range follows from it, and no assertion checks that the `requires` is defined.  Dyn's
+module verdict needs every `requires` to hold or be decided false at every sound entry
+(`RequiresDecided`), and Dyn admits the entry `head([])`, where the body's read fails: Core's check
+of the lowered procedure passes, while Dyn refutes the read there.  The test pins the current
+lowering until it checks that each `requires` is defined. -/
+private def undefinedRequires := "module toy {
+  func @toy.head(%s.0 : base.Sequence(base.Int)) -> base.Int
+    requires {
+      pre.0():
+        %e.0 : base.Int = core.seqSelect[base.Int](%s.0, 0)
+        %one.0 : base.Bool = core.eq(%e.0, 1)
+        %t.0 : base.Bool = const true
+        %q.0 : base.Bool = core.boolOr(%one.0, %t.0)
+        ret(%q.0)
+    } {
+    entry.0(%s.0 : base.Sequence(base.Int)):
+      %e.1 : base.Int = core.seqSelect[base.Int](%s.0, 0)
+      ret(%e.1)
+  }
+}"
+
+/--
+info: program Core;
+
+procedure |.toy.head| (|.s#0| : Sequence int, out result : int)
+spec {
+  requires [|.toy.head!fault$.toy.head$@requires.0|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|)) && (Sequence.select!(|.s#0|, 0) == 1 || true);
+  } opaque cfg |.toy.head!.entry#0| {
+  |.toy.head!.entry#0|: {
+    check [|.toy.head!fault.e#1|]: int.le(0, 0) && int.lt(0, Sequence.length(|.s#0|));
+    var |.e#1| : int := Sequence.select!(|.s#0|, 0);
+    result := |.e#1|;
+    return;
+  }
+};
+
+round trip: same text
+-/
+#guard_msgs in
+#eval check undefinedRequires
+
 /-! ## A function with a definition -/
 
 /-- `first` reads the first element of a sequence, which must have one; offered as definable, it

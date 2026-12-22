@@ -29,7 +29,7 @@ What proofs over the semantics' runs, at every interpretation, use instead of un
   (`Region.den_blocked_of_detN`), and unsupported where it ends unsupported
   (`Region.den_unsupported_of_detN`).  This is how a region with no choice is evaluated.  A region
   with a choice is evaluated from all its runs (`Region.den_of_ends`,
-  `Region.den_undefined_of_ends`, `Region.den_undefined_of_blocked`).
+  `Region.den_chosen_of_runs`, `Region.den_chosen_of_ends`, `Region.den_undefined_of_blocked`).
 * **One arm of the deterministic step at a time**: equations for the arms that proofs step
   through (`Conf.det_const` to `Conf.det_setCell`).
 * **Scripted runs**: a run whose deterministic stretches the kernel evaluates and whose calls a
@@ -580,6 +580,8 @@ theorem Region.den_of_detN {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S} {args
   split
   · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq
   split
+  · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq
+  split
   · next hm =>
     obtain ⟨f, hr, s'', hf⟩ := Must.exists_end hm.choose_spec
     subst hf
@@ -601,19 +603,24 @@ theorem Region.den_failed_of_detN {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S
   split
   · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq
   split
+  · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq
+  split
   · next hm =>
     obtain ⟨f, hr, s'', hf⟩ := Must.exists_end hm.choose_spec
     subst hf
     cases hend hr
+  split
+  · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq
   · rfl
 
-/-- **A region one of whose runs blocks at a false assumption, and none of whose runs ends
-unsupported, is undefined**, whatever its other runs end in. -/
+/-- **A region one of whose runs blocks at a false assumption, none of whose runs ends
+unsupported and none of whose runs returns a value, is undefined.** -/
 theorem Region.den_undefined_of_blocked {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S}
     {args : List (Dyn Γ.I)} {a : Conf Γ env α} {q : Site} (ha : Conf.region? r ctx args = some a)
     (hr : Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.blocked q)))
     (hu : ∀ via q' w,
-      ¬ Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.unsupported via q' w))) :
+      ¬ Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.unsupported via q' w)))
+    (hv : ∀ v s, ¬ Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.done v s))) :
     Region.den Γ M r ctx args = .undefined := by
   rw [Region.den_eq, ha]
   simp only
@@ -622,9 +629,13 @@ theorem Region.den_undefined_of_blocked {r : Region env α} {ctx : Ctx (Dyn Γ.I
   split
   · next h => obtain ⟨via, q', h⟩ := h; exact absurd h (hu via q' _)
   split
+  · next h => obtain ⟨via, q', h⟩ := h; exact absurd h (hu via q' _)
+  split
   · next hm =>
     obtain ⟨_, hs⟩ := Must.end_of_reach hm.choose_spec hr
     cases hs
+  split
+  · next h => obtain ⟨v, s, h⟩ := h; exact absurd h (hv v s)
   · rfl
 
 /-- **A region whose run is deterministic and blocks at a false assumption is undefined.** -/
@@ -632,8 +643,8 @@ theorem Region.den_blocked_of_detN {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.
     {args : List (Dyn Γ.I)} {a : Conf Γ env α} {n : Nat} {q : Site}
     (ha : Conf.region? r ctx args = some a) (hn : RegionDet Γ M r a n (.blocked q)) :
     Region.den Γ M r ctx args = .undefined :=
-  Region.den_undefined_of_blocked ha (Run.of_detN n hn) fun _ _ _ hr => by
-    cases Run.end_of_detN n hn hr
+  Region.den_undefined_of_blocked ha (Run.of_detN n hn) (fun _ _ _ hr => by
+    cases Run.end_of_detN n hn hr) fun _ _ hr => by cases Run.end_of_detN n hn hr
 
 end
 
@@ -716,10 +727,13 @@ theorem Region.den_unsupported_of_detN {r : Region env α} {ctx : Ctx (Dyn Γ.I)
   · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq; rfl
   split
   · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq; rfl
-  · next h₁ h₂ =>
+  split
+  · next h => obtain ⟨_, _, hq⟩ := h; cases hend hq; rfl
+  · next h₁ h₂ h₃ =>
     cases w
     · exact absurd ⟨via, q, Run.of_detN n hn⟩ h₂
     · exact absurd ⟨via, q, Run.of_detN n hn⟩ h₁
+    · exact absurd ⟨via, q, Run.of_detN n hn⟩ h₃
 
 /-- **A region whose run from its start is deterministic and ends unsupported is unsupported.** -/
 theorem Region.den_unsupported_of_run {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S}
@@ -746,6 +760,8 @@ theorem Region.den_of_ends {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S} {args
   split
   · next h => obtain ⟨_, _, hq⟩ := h; obtain ⟨_, he⟩ := hends _ hq; cases he
   split
+  · next h => obtain ⟨_, _, hq⟩ := h; obtain ⟨_, he⟩ := hends _ hq; cases he
+  split
   · next hm' =>
     obtain ⟨f, hr, s'', hf⟩ := Must.exists_end hm'.choose_spec
     subst hf
@@ -754,30 +770,48 @@ theorem Region.den_of_ends {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S} {args
     rfl
   · next hm' => exact absurd ⟨v, hm⟩ hm'
 
+/-- **A region none of whose runs ends unsupported, one of whose runs returns a value and another
+of whose runs ends otherwise, is unsupported**: its runs choose its value. -/
+theorem Region.den_chosen_of_runs {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S}
+    {args : List (Dyn Γ.I)} {a : Conf Γ env α} {v₁ : Dyn Γ.I} {s₁ : Γ.S} {y : Final Γ}
+    (ha : Conf.region? r ctx args = some a)
+    (hu : ∀ via q w,
+      ¬ Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.unsupported via q w)))
+    (h₁ : Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.done v₁ s₁)))
+    (h₂ : Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended y))
+    (hne : ∀ s, y ≠ .done v₁ s) : Region.den Γ M r ctx args = .unsupported .chosen := by
+  rw [Region.den_eq, ha]
+  simp only
+  split
+  · next h => obtain ⟨_, _, hq⟩ := h; exact absurd hq (hu _ _ _)
+  split
+  · next h => obtain ⟨_, _, hq⟩ := h; exact absurd hq (hu _ _ _)
+  split
+  · rfl
+  split
+  · next hm =>
+    obtain ⟨v, hv⟩ := hm
+    obtain ⟨_, he₁⟩ := Must.end_of_reach hv h₁
+    obtain ⟨s, he₂⟩ := Must.end_of_reach hv h₂
+    cases he₁
+    exact absurd he₂ (hne s)
+  split
+  · rfl
+  · next h => exact absurd ⟨v₁, s₁, h₁⟩ h
+
 /-- **A region every run of which ends returning a value, two of them different ones, is
-undefined.** -/
-theorem Region.den_undefined_of_ends {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S}
+unsupported**: its runs choose its value. -/
+theorem Region.den_chosen_of_ends {r : Region env α} {ctx : Ctx (Dyn Γ.I) Γ.S}
     {args : List (Dyn Γ.I)} {a : Conf Γ env α} {v₁ v₂ : Dyn Γ.I} {s₁ s₂ : Γ.S}
     (ha : Conf.region? r ctx args = some a)
     (hends : ∀ y, Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended y) →
       ∃ v s, y = .done v s)
     (h₁ : Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.done v₁ s₁)))
     (h₂ : Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a (.ended (.done v₂ s₂)))
-    (hne : v₁ ≠ v₂) : Region.den Γ M r ctx args = .undefined := by
-  rw [Region.den_eq, ha]
-  simp only
-  split
-  · next h => obtain ⟨_, _, hq⟩ := h; obtain ⟨_, _, he⟩ := hends _ hq; cases he
-  split
-  · next h => obtain ⟨_, _, hq⟩ := h; obtain ⟨_, _, he⟩ := hends _ hq; cases he
-  split
-  · next hm =>
-    obtain ⟨v, hv⟩ := hm
-    obtain ⟨_, he₁⟩ := Must.end_of_reach hv h₁
-    obtain ⟨_, he₂⟩ := Must.end_of_reach hv h₂
-    cases he₁; cases he₂
-    exact absurd rfl hne
-  · rfl
+    (hne : v₁ ≠ v₂) : Region.den Γ M r ctx args = .unsupported .chosen :=
+  Region.den_chosen_of_runs ha
+    (fun _ _ _ hq => by obtain ⟨_, _, he⟩ := hends _ hq; cases he) h₁ h₂
+    fun _ he => by cases he; exact hne rfl
 
 /-! ## One arm of the deterministic step at a time
 

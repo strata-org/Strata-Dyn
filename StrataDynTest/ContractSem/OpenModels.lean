@@ -148,7 +148,7 @@ theorem main_admitted {Mod : Module.Raw E Unit} {h : 0 < Mod.funcs.size}
     {hs : OpenTheory.base.sig (Mod.funcs[0]'h) = some ([], M.int)} (m : theory.Model)
     (hd : (mainE h hs m).call.defined = true)
     (hp : Pre m.interp Mod (mainE h hs m).call (s₀ m)) : (whole Mod m).admitted (mainE h hs m) :=
-  ⟨trivial, hd, { pre := hp, sound := And.intro (fun _ hx => nomatch hx) (s₀_ok m) }⟩
+  ⟨trivial, hd, { pre := .inl hp, sound := And.intro (fun _ hx => nomatch hx) (s₀_ok m) }⟩
 
 /-- **A check that a deterministic run of `main` fails or ends unsupported is refuted** over the
 full family. -/

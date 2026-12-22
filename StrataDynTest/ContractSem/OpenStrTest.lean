@@ -37,8 +37,8 @@ an operand is `none`.
   are related to `none, none`, and the last clause of `RuleKeyAgree` asks a rule to gap there.
 * `not_moduleVerified`: a module whose `main` requires `forallStr(k => strEq(k, k))`, and whose
   body fails, is not verified.  The universal's body is unsupported at `none`, so the clause is
-  unsupported and `RequiresDecided` fails (`not_requiresDecided`).  The other conditions of the
-  verdict hold (`vacuous_rest`), although `main`'s body fails (`main_fails`).
+  unsupported and `RequiresDecided` fails (`not_requiresDecided`).  The whole program admits
+  `main` at every sound entry, so its failing body is refuted (`rest_refuted`, `main_fails`).
 * `Rel.payload_refl`: under the identity relation, every list of operands is related to itself, so
   the last clause of `RuleKeyAgree` holds of every rule (`openTheory_unrelated`).
 -/
@@ -748,17 +748,16 @@ theorem clauseModes : ClauseModes strMod := by
   obtain rfl : f = mainFn := by simpa [strMod] using hf
   exact ⟨by simp [mainFn, fn], by simp [mainFn, fn]⟩
 
-/-- **Every other condition of the module verdict holds**: the theory refuses no operation of the
-module, the clauses have their modes, the family has a member, and no obligation fails, because
-no entry is admitted: `main`'s `requires` verdict is never `ok`.  Yet `main`'s body fails
-(`main_fails`), so without the condition that preconditions are decided, the verdict would hide
-that run. -/
-theorem vacuous_rest (law : Law base strMod) (H : Heads) :
-    theory.refuses strMod = false ∧ ClauseModes strMod ∧ (∃ m, theory.full m) ∧
-      ∀ m, theory.full m → ∀ o, (Whole m.interp strMod (m.law law) H allRoots).owed o →
-        (Whole m.interp strMod (m.law law) H allRoots).SafeAt o :=
-  ⟨by dyn_kernel_rfl, clauseModes, ⟨model, trivial⟩, fun _ _ _ _ e he =>
-    nomatch (preVerdict_eq e.call e.state).symm.trans he.2.2.pre⟩
+/-- **The whole program refutes `main`'s assertion**: its `requires` is not decided, so every sound
+entry is admitted, and `main`'s body fails there (`main_fails`). -/
+theorem rest_refuted (law : Law base strMod) (H : Heads) :
+    Refuted theory.full (fun m => Whole m.interp strMod (m.law law) H allRoots)
+      fun _ => .check (site "main" 2) :=
+  ⟨model, trivial, mainE model (s₀ _),
+    ⟨trivial, by dyn_kernel_rfl, .inr (not_reqDecided model _),
+      fun _ hx => (nomatch hx), s₀_ok model⟩,
+    trivial, mainE model (s₀ _), [], .root,
+    .inl ⟨_, (Entry.ends_only 10 (main_fails model (s₀ _)) _).1⟩⟩
 
 /-! ## The clause about unrelated operands, under the identity relation -/
 

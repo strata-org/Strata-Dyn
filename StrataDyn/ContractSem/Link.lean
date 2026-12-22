@@ -41,13 +41,14 @@ and every completed run of the body keeps what every call keeps (`Lawful`: the c
 cells with their tags, the captures cells, a valid result in a sound state).  That last premise is about bodies' runs, and no class of modules discharges it
 here: it is the reason a body may be replaced by its contract.  The roots are procedures, defined
 functions that the modular reading reads by contract rather than transparent ones, and the
-theorem starts from their admitted entries (`Admitted`: the `requires` clauses hold, the arguments
-and state are sound).  A root whose `requires` holds at no state has no admitted entry and is
-vacuously safe as a root, while no call of it gets past its `requires`: a false or undefined
-clause fails the caller, an unsupported one ends it unsupported.  The completions move by
-induction on the reading's depth, each run carrying the calls its root makes.  With `T'` every
-function it is safety coverage from the whole program to the modular reading (`link_covers`), and
-the assume-guarantee rule (`link_safe`).
+theorem starts from their admitted entries (`Admitted`: the `requires` clauses are not decided
+false, the arguments and state are sound).  A root whose `requires` is decided false at every
+entry has no admitted entry and is vacuously safe as a root; at an entry where its `requires` is
+undefined or unsupported, it is checked.  No call of a function gets past its `requires`
+unless it holds: a false or undefined clause fails the caller, an unsupported one ends it
+unsupported.  The completions move by induction on the reading's depth, each run carrying the
+calls its root makes.  With `T'` every function it is safety coverage from the whole program to the
+modular reading (`link_covers`), and the assume-guarantee rule (`link_safe`).
 -/
 
 namespace Strata.Dyn.ContractSem
@@ -148,7 +149,10 @@ def Modular (law : Law Γ M) (H : Heads) (T : Name → Bool) : Sys where
   owed o := Obl.Owed H o.leaf
 
 /-- **Modular safety of the function `f`**: no owed obligation fails from an admitted entry of
-`f` in the modular reading. -/
+`f` in the modular reading.  The admitted entries include those where `f`'s `requires` is undefined
+or unsupported (`Admitted`), so a proof of `f`'s body under its `requires` alone, as a Core
+procedure check gives, doesn't show it.  Where `f`'s `requires` is decided at every sound entry
+(`ReqDecided`), the admitted entries are those where it holds. -/
 def ModSafe (law : Law Γ M) (H : Heads) (T : Name → Bool) (f : Name) : Prop :=
   ∀ e o, (Modular Γ M law H T).admitted e → e.call.fn.name = f → (Modular Γ M law H T).owed o →
     ¬ (Modular Γ M law H T).fails e o
@@ -631,7 +635,7 @@ theorem link_fails (P : LinkPremises Γ M law T T' d) {H : Heads}
   · exact ⟨hd, hadm⟩
   · have hT : Transparent Γ M T p.call = false := by
       simp only [Transparent, hproc.2, Bool.false_and]
-    exact ⟨hproc, hpre, P.entry _ _ hm hT' hT⟩
+    exact ⟨hproc, .inl hpre, P.entry _ _ hm hT' hT⟩
 
 /-- **The link theorem as safety coverage** from the whole program to the modular reading of `T`,
 for roots that are procedures, with the link's premises from every admitted root: an entry is

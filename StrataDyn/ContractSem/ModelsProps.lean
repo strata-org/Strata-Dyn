@@ -489,15 +489,19 @@ theorem preVerdict_one {c : Invocation Γ Mod} {s : Γ.S} {k : Clause env α}
       Verdict.ofChecked Γ [(0, den Γ Mod k.region ⟨c.vals, s, s, 0⟩ [])] := by
   simp only [preVerdict, h]; rfl
 
-/-- **A call whose only `requires` clause is undefined or unsupported has no precondition**: its
-precondition verdict is not `.ok`. -/
+/-- **A call whose only `requires` clause is not true has no precondition**: where the clause's
+truth value is anything but `true` (false, undefined or unsupported), the precondition verdict is
+not `.ok`. -/
 theorem not_pre_of_one {c : Invocation Γ Mod} {s : Γ.S} {k : Clause env α}
     (h : c.fn.contract.requires.toList = [k])
-    (hu : den Γ Mod k.region ⟨c.vals, s, s, 0⟩ [] = .undefined ∨
-      ∃ w, den Γ Mod k.region ⟨c.vals, s, s, 0⟩ [] = .unsupported w) : ¬ Pre Γ Mod c s := by
+    (hu : SpecVal.bool Γ (den Γ Mod k.region ⟨c.vals, s, s, 0⟩ []) ≠ .value true) :
+    ¬ Pre Γ Mod c s := by
   unfold Pre
   rw [preVerdict_one h]
-  rcases hu with hu | ⟨w, hu⟩ <;> rw [hu] <;> simp [Verdict.ofChecked, SpecVal.bool]
+  simp only [Verdict.ofChecked]
+  split
+  · exact absurd ‹_› hu
+  all_goals simp
 
 /-- **An entry whose only `requires` clause is undefined or unsupported has an undecided
 precondition.** -/

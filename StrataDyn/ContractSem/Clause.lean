@@ -17,16 +17,19 @@ at the call, the current state and the bracket depth it starts in, makes no call
 nothing and writes nothing.  The region of `old` is run inside the activation that reaches it, as
 a frame of its own inside the entry-state bracket.  A region's value (`Region.den`) is
 
-* **unsupported** when some run reaches a gap, a call, an allocation, a bind, a write, a havoc of
-  the state or an ill-typed step;
+* **unsupported** when some run ends unsupported: it reaches a gap, a call, an allocation, a bind,
+  a write, a havoc of the state or an ill-typed step, or a universal whose body is unsupported at
+  some index;
 * else **the value** every run returns, when every run ends by returning it (`Must`, the demonic
   total-correctness precondition, an inductive predicate over the step relation);
-* else **undefined**: some run fails, blocks at a false assumption, does not end, or disagrees
-  with another.
+* else **unsupported** too (`Why.chosen`) when some run returns a value: then its value depends on
+  how the run chooses, as when two runs return different values, or one returns and another fails;
+* else **undefined**: no run returns, and some run fails, blocks at a false assumption or does not
+  end.
 
-An assumption in a contract region is part of the region's domain: where it is false the region
-has no value, as where its run fails, so a checked clause fails there and a free one assumes
-nothing, and a strict binder with such an index is undefined.
+An assumption in a contract region is part of the region's domain: where it is false and no other
+run of the region returns, the region has no value, as where its run fails, so a checked clause
+fails there and a free one assumes nothing, and a strict binder with such an index is undefined.
 
 The denotation is defined by recursion on the regions' nesting (`Region.depth`): the binders of a
 region read their bodies, which are nested in it, at the denotation already defined for them.
@@ -107,8 +110,11 @@ noncomputable def Region.den (r : Region env α) (ctx : Ctx (Dyn Γ.I) Γ.S)
       .unsupported .illTyped
     else if ∃ via q, Run Γ M D (noCalls Γ M) .spec a (.ended (.unsupported via q .declined)) then
       .unsupported .declined
+    else if ∃ via q, Run Γ M D (noCalls Γ M) .spec a (.ended (.unsupported via q .chosen)) then
+      .unsupported .chosen
     else if h : ∃ v, Must (Step Γ M D (noCalls Γ M) .spec) (fun f => ∃ s, f = .done v s) a then
       .value h.choose
+    else if ∃ v s, Run Γ M D (noCalls Γ M) .spec a (.ended (.done v s)) then .unsupported .chosen
     else .undefined
 termination_by Region.depth r
 
@@ -129,8 +135,12 @@ theorem Region.den_eq (r : Region env α) (ctx : Ctx (Dyn Γ.I) Γ.S) (args : Li
             (.ended (.unsupported via q .illTyped)) then .unsupported .illTyped
         else if ∃ via q, Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a
             (.ended (.unsupported via q .declined)) then .unsupported .declined
+        else if ∃ via q, Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a
+            (.ended (.unsupported via q .chosen)) then .unsupported .chosen
         else if h : ∃ v, Must (Step Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec)
             (fun f => ∃ s, f = .done v s) a then .value h.choose
+        else if ∃ v s, Run Γ M (Region.nestedDen Γ M r) (noCalls Γ M) .spec a
+            (.ended (.done v s)) then .unsupported .chosen
         else .undefined := by
   rw [Region.den]; rfl
 

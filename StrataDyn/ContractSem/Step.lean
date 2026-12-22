@@ -110,9 +110,9 @@ structure Entry where
 
 end
 
-/-- The value of a contract region: what every run returns; undefined when some run fails, blocks
-at a false assumption, does not end or disagrees; unsupported when some run reaches a gap or an
-ill-typed step. -/
+/-- The value of a contract region: what every run returns; unsupported when some run reaches a gap,
+an ill-typed step or a universal whose body is unsupported at some index, or when some run returns
+but not every run returns one value; undefined when no run returns. -/
 inductive SpecVal (V : Type) where
   | value (v : V)
   | undefined
@@ -297,6 +297,7 @@ noncomputable def quantVal (strict : Bool) {X : Type} (f : X → SpecVal (Dyn Γ
   open Classical in
   if ∃ i, SpecVal.bool Γ (f i) = .unsupported .illTyped then .unsupported .illTyped
   else if ∃ i, SpecVal.bool Γ (f i) = .unsupported .declined then .unsupported .declined
+  else if ∃ i, SpecVal.bool Γ (f i) = .unsupported .chosen then .unsupported .chosen
   else if strict then
     if ∀ i, SpecVal.bool Γ (f i) = .value true ∨ SpecVal.bool Γ (f i) = .value false then
       .value (decide (∀ i, SpecVal.bool Γ (f i) = .value true))

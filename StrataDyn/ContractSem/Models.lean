@@ -251,16 +251,6 @@ end
 section
 variable {env : Env Unit} [Dyn.base ≼ env] {α : Type}
 
-/-- **The entry's `requires` is decided**: it holds, or the first clause that doesn't hold is
-defined and false; not undefined (a failure, a false assumption, a run that doesn't end, runs that
-disagree), and not unsupported. -/
-def ReqDecided (Γ : Interp) (Mod : Module.Raw env α) (e : Entry Γ Mod) : Prop :=
-  match preVerdict Γ (den Γ Mod) e.call e.state with
-  | .ok => True
-  | .fails i => ∃ k : Clause env α, e.call.fn.contract.requires.toList[i]? = some k ∧
-      SpecVal.bool Γ (den Γ Mod k.region ⟨e.call.vals, e.state, e.state, 0⟩ []) = .value false
-  | .unsupported _ => False
-
 /-- **Every function's clauses have the modes a well-formed module's have**: `ensures` free
 exactly at externs, `requires` never free. -/
 def ClauseModes (Mod : Module.Raw env α) : Prop := ∀ f ∈ Mod.funcs, Func.ClauseModesWF f

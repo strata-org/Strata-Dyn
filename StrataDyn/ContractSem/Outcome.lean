@@ -24,8 +24,9 @@ How a run of an activation ends (`End`), where (`Site`), and what can fail (`Obl
   clause or the `writes` frame of a defined function that does not hold (at an exit).  A false
   assertion is a rule's failure at its site: the site's operation tells it from another.
 * **Unsupported**, at a site, with the chain: the interpretation declines (a gap, or a logical
-  service with no answer), or the configuration is ill-typed (a value of the wrong tag, a missing
-  value, an operation without a rule).  Never evidence of safety.
+  service with no answer), the configuration is ill-typed (a value of the wrong tag, a missing
+  value, an operation without a rule), or a contract region's value depends on a choice (its runs
+  don't all return one value).  Never evidence of safety.
 * **Blocked**, at a site: an assumption is false.  Not a behaviour; nothing is owed for it.
 
 An obligation is a check (a site that can stop a run failed or unsupported) or a head invariant
@@ -60,10 +61,12 @@ inductive Cause where
   | frame
   deriving DecidableEq
 
-/-- Why a run is unsupported: the interpretation declines, or the configuration is ill-typed. -/
+/-- Why a run is unsupported: the interpretation declines, the configuration is ill-typed, or a
+contract region's runs return a value but not all one value. -/
 inductive Why where
   | declined
   | illTyped
+  | chosen
   deriving DecidableEq
 
 /-- How a run ends, with results of type `R` and states `S`. -/

@@ -22,23 +22,28 @@ set_option autoImplicit false
 Hand-built modules over `OpenTest`, run in models of its theory (`OpenTheory.theory`), whose
 `requires` clause, or an extern's `ensures` clause, is not always a Boolean:
 
-* `main() requires pick() == 0 { assert(false) }`: the clause is undefined, since `pick` may give
-  `0` or `1`. So the precondition is not decided, and the module is not verified over the full
-  family (`pick_not_verified`), although the whole program alone is verified, with no admitted
-  entry (`pick_whole_verified`).
-* `sd(x : Int) requires safeDiv(1, x) == 1 || true`: the clause fails at `x = 0`, so the
-  precondition is not decided, and the module is not verified (`or_not_verified`).
-* `sd(x : Int) requires x != 0 && safeDiv(1, x) == 1`, with `&&` as a branch: the clause is a
-  Boolean at every integer, so the precondition is decided over the full family
-  (`guarded_requiresDecided`).
+* `main() requires pick() == 0 { assert(false) }`: the clause is unsupported, since `pick` may
+  give `0` or `1`, so that its value depends on the choice. So the precondition is not decided,
+  and the module is not verified over the full family (`pick_not_verified`); the whole program
+  admits the empty state and refutes the `assert` (`pick_whole_refuted`).
+* `x = pick(); one = 1; q = safeDiv(one, x); t = true; ret t`: the run where `pick` gives `0`
+  fails and the others return `true`, so the region is unsupported (`pickDiv_chosen`).
+* `sd(x : Int) requires safeDiv(1, x) == 1 || true { ret safeDiv(1, x) }`: the clause fails at
+  `x = 0`, so the precondition is not decided, and the module is not verified
+  (`or_not_verified`); the whole program admits `sd(0)` and refutes the division in the body
+  (`or_whole_refuted`).
+* `sd(x : Int) requires x != 0 && safeDiv(1, x) == 1 { ret safeDiv(1, x) }`, with `&&` as a
+  branch: the clause is a Boolean at every integer, so the precondition is decided over the full
+  family (`guarded_requiresDecided`); it is false at `x = 0`, so `sd(0)` is not admitted, and the
+  whole program doesn't start `sd` at `0` (`g_zero_not_admitted`).
 * the extern `q() -> Int ensures safeDiv(1, r) == 1`, called by
   `main() { r = q(); ret safeDiv(1, r) }`: as a checked clause, it breaks the clause modes
   (`ext_checked_not_verified`) and allows no reply `0` (`checked_not_allowed`); as a free clause,
   it allows the reply `0` (`free_allowed`), so the division in `main` is refuted, and the module is
   not verified (`ext_free_not_verified`).
 * `r(x : Int) requires forallGap(...) { assert(false) }`: the clause is unsupported, so the
-  precondition is not decided, and the module is not verified (`gap_not_verified`), although the
-  whole program alone is verified, with no admitted entry (`gap_whole_verified`).
+  precondition is not decided, and the module is not verified (`gap_not_verified`); the whole
+  program admits `r(0)` and refutes the `assert` (`gap_whole_refuted`).
 * `p(c : Ref Int) requires get(c) == 0`: at every sound entry, `c` names a live integer cell, so
   the clause is a Boolean, and the precondition is decided over the full family
   (`cell_requiresDecided`).
@@ -197,11 +202,11 @@ private theorem p_ends (m : theory.Model) (s : m.interp.S) (y : Final m.interp)
   cases ha
   exact ⟨_, _, Run.end_of_detN _ (p_detN m s v) hr'⟩
 
-/-- **`pick() == 0` is undefined** in every model and state: one run returns `true`, another
+/-- **`pick() == 0` is unsupported** in every model and state: one run returns `true`, another
 `false`. -/
-theorem pick_undefined (m : theory.Model) (s : m.interp.S) :
-    den m.interp pickMod pickIsZero (pCtx m s) [] = .undefined :=
-  Region.den_undefined_of_ends (p_start m s) (p_ends m s) (p_run m s 0) (p_run m s 1) (by
+theorem pick_chosen (m : theory.Model) (s : m.interp.S) :
+    den m.interp pickMod pickIsZero (pCtx m s) [] = .unsupported .chosen :=
+  Region.den_chosen_of_ends (p_start m s) (p_ends m s) (p_run m s 0) (p_run m s 1) (by
     intro h
     have := eq_of_heq (Sigma.mk.inj h).2
     simp at this)
@@ -209,7 +214,7 @@ theorem pick_undefined (m : theory.Model) (s : m.interp.S) :
 /-- The precondition of `main` of `pickMod`, called from the empty state, is not decided. -/
 private theorem pick_not_decided :
     ¬ ReqDecided (const 0).interp pickMod (pickE (const 0) (s₀ _)) :=
-  not_reqDecided_of_one (k := { region := pickIsZero }) rfl (.inl (pick_undefined _ _))
+  not_reqDecided_of_one (k := { region := pickIsZero }) rfl (.inr ⟨_, pick_chosen _ _⟩)
 
 /-- **The preconditions of `pickMod` are not decided** over the full family. -/
 theorem pick_not_requiresDecided : ¬ theory.RequiresDecided pickMod theory.full := fun h =>
@@ -221,22 +226,100 @@ decided. -/
 theorem pick_not_verified : ¬ theory.ModuleVerified pickMod law noHeads theory.full :=
   fun h => pick_not_requiresDecided h.2.2.1
 
-/-- No obligation of the whole program `pickMod` fails in a model, since no entry is admitted. -/
-private theorem pick_whole_safe (m : theory.Model) (o : Obl) : (whole pickMod m).SafeAt o := by
-  rintro ⟨c, s⟩ ⟨-, -, hadm⟩ - -
-  obtain ⟨xs, rfl⟩ := oneFn_call (ps := []) ((sig_eq m _).trans (by dyn_kernel_rfl)) c
-  cases xs
-  exact not_pre_of_one (k := { region := pickIsZero }) rfl (.inl (pick_undefined m s)) hadm.pre
+/-- `main` of `pickMod` fails at its `assert`, from the empty state. -/
+private theorem pick_body_detN :
+    (pickE (const 0) (s₀ _)).detN 10 = some (.ended (.failed [] (site "main" 1) assertFails)) := by
+  dyn_kernel_rfl
 
-/-- **The whole program `pickMod` alone is verified** over the full family, at every
-obligation, although `main` asserts `false`: no entry is admitted. -/
-theorem pick_whole_verified (o : ∀ m, (whole pickMod m).Obl) :
-    Verified theory.full (whole pickMod) o :=
-  ⟨⟨const 0, trivial⟩, fun m _ => pick_whole_safe m (o m)⟩
+/-- **The whole program `pickMod` refutes `main`'s `assert`** over the full family: its
+precondition is not decided, so the empty state is an admitted entry. -/
+theorem pick_whole_refuted : Refuted theory.full (whole pickMod) fun _ => .check (site "main" 1) :=
+  ⟨const 0, trivial, pickE (const 0) (s₀ _),
+    ⟨trivial, by dyn_kernel_rfl, .inr pick_not_decided,
+      And.intro (fun _ hx => nomatch hx) (s₀_ok _)⟩,
+    trivial, pickE (const 0) (s₀ _), [], .root, .inl ⟨_, (Entry.ends_only 10 pick_body_detN _).1⟩⟩
+
+/-! ## A choice that fails in some runs
+
+`x = pick(); one = 1; q = safeDiv(one, x); t = true; ret t`, read at the call of `main` in
+`pickMod`: where `pick` gives a nonzero integer, the run returns `true`; where it gives `0`, the run
+fails at the division. -/
+
+/-- `x = pick(); one = 1; q = safeDiv(one, x); t = true; ret t`. -/
+def pickDiv : Region E Unit :=
+  ⟨#[block "clause" #[] #[
+    app (val 70 tyInt) (OpenTest.pick.ref (e := E)) ⟨#[], rfl⟩ [],
+    .const () (val 71 tyInt) (.int 1),
+    app (val 72 tyInt) (OpenTest.safeDiv.ref (e := E)) ⟨#[], rfl⟩ [71, 70],
+    .const () (val 73 tyBool) (.bool true)] 73]⟩
+
+noncomputable def dStart (m : theory.Model) (s : m.interp.S) : Conf m.interp E Unit :=
+  (Conf.region? pickDiv (pCtx m s) []).getD (Conf.idle s)
+noncomputable abbrev dD (m : theory.Model) := Region.nestedDen m.interp pickMod pickDiv
+/-- Where `pickDiv` asks for `pick`'s value. -/
+noncomputable def dAny (m : theory.Model) (s : m.interp.S) : Conf m.interp E Unit :=
+  (dStart m s).after (dD m) (pR m) 1
+/-- Where `pickDiv` goes on after `pick` gives `v`. -/
+noncomputable def dAfter (m : theory.Model) (s : m.interp.S) (v : Int) : Conf m.interp E Unit :=
+  ((dAny m s).anyAt? M.int v).getD (Conf.idle s)
+
+/-- `pickDiv` starts at `dStart` at the call `pickE m s`. -/
+private theorem d_start : ∀ (m : theory.Model) (s : m.interp.S),
+    Conf.region? pickDiv (pCtx m s) [] = some (dStart m s) := by kernel_rfl_forall
+/-- One step in, `pickDiv` asks for `pick`'s value. -/
+private theorem d_one : ∀ (m : theory.Model) (s : m.interp.S),
+    (dStart m s).detN m.interp (dD m) (pR m) 1 = some (.running (dAny m s)) := by
+  kernel_rfl_forall
+/-- `pick`'s request in `pickDiv` takes `0`. -/
+private theorem d_any_some : ∀ (m : theory.Model) (s : m.interp.S),
+    ((dAny m s).anyAt? M.int (0 : Int)).isSome = true := by kernel_rfl_forall
+/-- `pick`'s request in `pickDiv` takes every integer `v`. -/
+private theorem d_after : ∀ (m : theory.Model) (s : m.interp.S) (v : Int),
+    (dAny m s).anyAt? M.int v = some (dAfter m s v) := by kernel_rfl_forall
+/-- After `pick` gives `0`, `pickDiv` fails at its division. -/
+private theorem d_zero : ∀ (m : theory.Model) (s : m.interp.S),
+    (dAfter m s 0).detN m.interp (dD m) (pR m) 10 =
+      some (.ended (.failed [] ⟨.base, [], ⟨lbl "clause", 2⟩⟩ divZero)) := by kernel_rfl_forall
+/-- After `pick` gives a positive integer, `pickDiv` returns `true`. -/
+private theorem d_pos : ∀ (m : theory.Model) (s : m.interp.S) (n : Nat),
+    (dAfter m s (Int.ofNat (n + 1))).detN m.interp (dD m) (pR m) 10 =
+      some (.ended (.done ⟨M.bool, true⟩ s)) := by kernel_rfl_forall
+/-- After `pick` gives a negative integer, `pickDiv` returns `true`. -/
+private theorem d_neg : ∀ (m : theory.Model) (s : m.interp.S) (n : Nat),
+    (dAfter m s (Int.negSucc n)).detN m.interp (dD m) (pR m) 10 =
+      some (.ended (.done ⟨M.bool, true⟩ s)) := by kernel_rfl_forall
+
+/-- Where `pick` gives `v`, a run of `pickDiv` ends where the run from `dAfter m s v` ends. -/
+private theorem d_run (m : theory.Model) (s : m.interp.S) (v : Int) {n : Nat} {y : Final m.interp}
+    (h : (dAfter m s v).detN m.interp (dD m) (pR m) n = some (.ended y)) :
+    Run m.interp pickMod (dD m) (noCalls _ _) (pR m) (dStart m s) (.ended y) :=
+  Run.trans (Run.of_detN 1 (d_one m s))
+    (.cons (Step.of_anyAt? (noHandle_int _ _ v) (d_after m s v)) (Run.of_detN _ h))
+
+/-- No run of `pickDiv` ends unsupported: each one returns `true` or fails at the division. -/
+private theorem d_supported (m : theory.Model) (s : m.interp.S) (via : List Site) (q : Site)
+    (w : Why) :
+    ¬ Run m.interp pickMod (dD m) (noCalls _ _) (pR m) (dStart m s)
+      (.ended (.unsupported via q w)) := fun hr => by
+  obtain ⟨v, a', -, ha, hr'⟩ :=
+    Run.any_inv (noHandle_int _ _ 0) (d_any_some m s) (Run.ends_after_detN 1 (d_one m s) hr)
+  rw [d_after m s v] at ha
+  cases ha
+  rcases v with (_ | n) | n
+  · cases Run.end_of_detN _ (d_zero m s) hr'
+  · cases Run.end_of_detN _ (d_pos m s n) hr'
+  · cases Run.end_of_detN _ (d_neg m s n) hr'
+
+/-- **`pickDiv` is unsupported** in every model and state: one run returns `true`, and another
+fails, so its value depends on the choice. -/
+theorem pickDiv_chosen (m : theory.Model) (s : m.interp.S) :
+    den m.interp pickMod pickDiv (pCtx m s) [] = .unsupported .chosen :=
+  Region.den_chosen_of_runs (d_start m s) (d_supported m s) (d_run m s _ (d_pos m s 0))
+    (d_run m s 0 (d_zero m s)) fun _ h => by cases h
 
 /-! ## A failure in a `requires`
 
-`sd(x : Int) requires safeDiv(1, x) == 1 || true { z = 0; ret z }`. -/
+`sd(x : Int) requires safeDiv(1, x) == 1 || true { one = 1; q = safeDiv(one, x); ret q }`. -/
 
 /-- `one = 1; q = safeDiv(one, x); e = eq(q, one)`, then `e`, or `true` where `e` is false. -/
 def orTrue : Region E Unit := ⟨#[
@@ -249,8 +332,13 @@ def orTrue : Region E Unit := ⟨#[
     term := .jump () ⟨lbl "done", #[⟨43⟩]⟩, info := () },
   block "done" #[val 44 tyBool] #[] 44]⟩
 
+/-- `one = 1; q = safeDiv(one, x)`. -/
+def divBody : Array (Instruction E Unit) := #[
+  .const () (val 1 tyInt) (.int 1),
+  app (val 2 tyInt) (OpenTest.safeDiv.ref (e := E)) ⟨#[], rfl⟩ [1, 0]]
+
 def orFn : Func E Unit :=
-  fn1 "sd" (val 0 tyInt) zeroBody 1 { requires := #[{ region := orTrue }] }
+  fn1 "sd" (val 0 tyInt) divBody 2 { requires := #[{ region := orTrue }] }
 def orMod : Module.Raw E Unit := oneFn "orReq" orFn
 
 #guard checks orMod
@@ -286,9 +374,25 @@ decided. -/
 theorem or_not_verified : ¬ theory.ModuleVerified orMod law noHeads theory.full :=
   fun h => or_not_requiresDecided h.2.2.1
 
+/-- `sd(0)` of `orMod` fails at its division, from the empty state. -/
+private theorem or_body_detN :
+    (orE (const 0) (s₀ _) 0).detN 10 = some (.ended (.failed [] (site "sd" 1) divZero)) := by
+  dyn_kernel_rfl
+
+/-- **The whole program `orMod` refutes the division in `sd`** over the full family: the
+precondition of `sd(0)` is not decided, so `sd(0)` from the empty state is an admitted entry,
+although the division fails at no other argument. -/
+theorem or_whole_refuted : Refuted theory.full (whole orMod) fun _ => .check (site "sd" 1) :=
+  ⟨const 0, trivial, orE (const 0) (s₀ _) 0,
+    ⟨trivial, by dyn_kernel_rfl, .inr (or_not_decided (const 0) (s₀ _)),
+      And.intro (fun _ hx => by obtain rfl := List.mem_singleton.mp hx; exact valid_int _ 0)
+        (s₀_ok _)⟩,
+    trivial, orE (const 0) (s₀ _) 0, [], .root, .inl ⟨_, (Entry.ends_only 10 or_body_detN _).1⟩⟩
+
 /-! ## A guarded `requires`
 
-`sd(x : Int) requires x != 0 && safeDiv(1, x) == 1 { z = 0; ret z }`, with `&&` as a branch. -/
+`sd(x : Int) requires x != 0 && safeDiv(1, x) == 1 { one = 1; q = safeDiv(one, x); ret q }`, with
+`&&` as a branch. -/
 
 /-- `z = 0; c = eq(x, z)`; where `c` holds, `false`; else
 `one = 1; q = safeDiv(one, x); e = eq(q, one)`, then `e`. -/
@@ -304,7 +408,7 @@ def guarded : Region E Unit := ⟨#[
     app (val 55 tyBool) (OpenTest.eq.ref (e := E)) ⟨#[], rfl⟩ [54, 53]] 55]⟩
 
 def gFn : Func E Unit :=
-  fn1 "sd" (val 0 tyInt) zeroBody 1 { requires := #[{ region := guarded }] }
+  fn1 "sd" (val 0 tyInt) divBody 2 { requires := #[{ region := guarded }] }
 def gMod : Module.Raw E Unit := oneFn "guardedReq" gFn
 
 #guard checks gMod
@@ -406,12 +510,18 @@ private theorem g_nonzero (m : theory.Model) (s : m.interp.S) (x : Int) (hx : x 
   · exact Conf.detN_past_eq (g_eq₂_at_neg m s n) (g_eq₂_neg m s n)
       (decide_eq_true_iff (p := @Eq Int _ 1)).symm (g_res₂_neg m s n _) (g_rest_neg m s n _)
 
+/-- At `x = 0`, `guarded` is `false`, in every model and state. -/
+private theorem guarded_zero (m : theory.Model) (s : m.interp.S) :
+    den m.interp gMod guarded (gCtx m s 0) [] = .value ⟨M.bool, false⟩ :=
+  Region.den_of_detN (g_start m s 0) (Conf.detN_past_eq (g_eq₁_at m s 0)
+    (g_eq₁ m s 0) (iff_of_true rfl rfl) (g_res₁ m s 0 true) (g_no m s 0))
+
 /-- **`guarded` is a Boolean** at every integer, in every model and state. -/
 theorem guarded_den (m : theory.Model) (s : m.interp.S) (x : Int) : ∃ b : Bool,
     den m.interp gMod guarded (gCtx m s x) [] = .value ⟨M.bool, b⟩ := by
   by_cases hx : x = 0
-  · exact ⟨false, Region.den_of_detN (g_start m s x) (Conf.detN_past_eq (g_eq₁_at m s x)
-      (g_eq₁ m s x) (iff_of_true hx rfl) (g_res₁ m s x true) (g_no m s x))⟩
+  · subst hx
+    exact ⟨false, guarded_zero m s⟩
   · exact ⟨_, Region.den_of_detN (g_start m s x) (Conf.detN_past_eq (g_eq₁_at m s x)
       (g_eq₁ m s x) (iff_of_false hx Bool.false_ne_true) (g_res₁ m s x false)
       (g_nonzero m s x hx))⟩
@@ -425,6 +535,20 @@ theorem guarded_requiresDecided : theory.RequiresDecided gMod theory.full := by
     cases xs
     obtain ⟨b, hb⟩ := guarded_den m s x
     exact reqDecided_of_one (k := { region := guarded }) (b := b) rfl hb
+
+/-- **`sd(0)` of `gMod` is not admitted**, in any model and state: its `requires` is decided false
+there, so the whole program doesn't start `sd` at `0`. -/
+theorem g_zero_not_admitted (m : theory.Model) (s : m.interp.S) :
+    ¬ Admitted m.interp gMod (gE m s 0) := fun h =>
+  h.pre.elim
+    (not_pre_of_one (k := { region := guarded }) rfl (by
+      change SpecVal.bool m.interp (den m.interp gMod guarded (gCtx m s 0) []) ≠ _
+      rw [show den m.interp gMod guarded (gCtx m s 0) [] =
+          .value ⟨m.interp.bool, m.interp.ofBool false⟩ from guarded_zero m s,
+        SpecVal.bool_ofBool]
+      simp))
+    fun hn =>
+      hn (reqDecided_of_one (k := { region := guarded }) (b := false) rfl (guarded_zero m s))
 
 /-! ## An extern's `ensures` that fails
 
@@ -561,7 +685,7 @@ theorem ext_free_refuted : Refuted theory.full
     (fun m => Whole m.interp (extMod true) (m.law (cellLaw _ _)) noHeads allRoots)
     fun _ => .check (site "main" 3) :=
   ⟨const 0, trivial, extE,
-    ⟨trivial, (by dyn_kernel_rfl), Admitted.mk (by unfold Pre; dyn_kernel_rfl)
+    ⟨trivial, (by dyn_kernel_rfl), Admitted.mk (.inl (by unfold Pre; dyn_kernel_rfl))
       (And.intro (fun _ hx => nomatch hx) (s₀_ok _))⟩,
     trivial, extE, [], .root, .inl ⟨_, ext_ends⟩⟩
 
@@ -623,22 +747,19 @@ decided. -/
 theorem gap_not_verified : ¬ theory.ModuleVerified gapReqMod law noHeads theory.full :=
   fun h => gap_not_requiresDecided h.2.2.1
 
-/-- No obligation of the whole program `gapReqMod` fails in a model, since no entry is
-admitted. -/
-private theorem gap_whole_safe (m : theory.Model) (o : Obl) : (whole gapReqMod m).SafeAt o := by
-  rintro ⟨c, s⟩ ⟨-, -, hadm⟩ - -
-  obtain ⟨xs, rfl⟩ := oneFn_call (gap_sig m) c
-  cases xs with
-  | cons x xs =>
-    cases xs
-    exact not_pre_of_one (k := { region := gapReq }) rfl
-      (.inr ⟨_, Region.den_unsupported_of_run (gap_req_run m s x)⟩) hadm.pre
+/-- `r(0)` of `gapReqMod` fails at its `assert`, from the empty state. -/
+private theorem gap_body_detN :
+    (gapE (const 0) (s₀ _) 0).detN 10 = some (.ended (.failed [] (site "r" 1) assertFails)) := by
+  dyn_kernel_rfl
 
-/-- **The whole program `gapReqMod` alone is verified** over the full family, at every
-obligation, although `r` asserts `false`: no entry is admitted. -/
-theorem gap_whole_verified (o : ∀ m, (whole gapReqMod m).Obl) :
-    Verified theory.full (whole gapReqMod) o :=
-  ⟨⟨const 0, trivial⟩, fun m _ => gap_whole_safe m (o m)⟩
+/-- **The whole program `gapReqMod` refutes `r`'s `assert`** over the full family: its
+precondition is not decided, so `r(0)` from the empty state is an admitted entry. -/
+theorem gap_whole_refuted : Refuted theory.full (whole gapReqMod) fun _ => .check (site "r" 1) :=
+  ⟨const 0, trivial, gapE (const 0) (s₀ _) 0,
+    ⟨trivial, by dyn_kernel_rfl, .inr (gap_not_decided (const 0) (s₀ _) 0),
+      And.intro (fun _ hx => by obtain rfl := List.mem_singleton.mp hx; exact valid_int _ 0)
+        (s₀_ok _)⟩,
+    trivial, gapE (const 0) (s₀ _) 0, [], .root, .inl ⟨_, (Entry.ends_only 10 gap_body_detN _).1⟩⟩
 
 /-! ## A `requires` that reads a cell parameter
 
@@ -763,10 +884,16 @@ info: 'Strata.Dyn.ContractSemTest.OpenRequires.pick_not_verified'
 #guard_msgs (whitespace := lax) in #print axioms pick_not_verified
 
 /--
-info: 'Strata.Dyn.ContractSemTest.OpenRequires.pick_whole_verified'
+info: 'Strata.Dyn.ContractSemTest.OpenRequires.pick_whole_refuted'
   depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs (whitespace := lax) in #print axioms pick_whole_verified
+#guard_msgs (whitespace := lax) in #print axioms pick_whole_refuted
+
+/--
+info: 'Strata.Dyn.ContractSemTest.OpenRequires.pickDiv_chosen'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in #print axioms pickDiv_chosen
 
 /--
 info: 'Strata.Dyn.ContractSemTest.OpenRequires.or_not_verified'
@@ -775,10 +902,22 @@ info: 'Strata.Dyn.ContractSemTest.OpenRequires.or_not_verified'
 #guard_msgs (whitespace := lax) in #print axioms or_not_verified
 
 /--
+info: 'Strata.Dyn.ContractSemTest.OpenRequires.or_whole_refuted'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in #print axioms or_whole_refuted
+
+/--
 info: 'Strata.Dyn.ContractSemTest.OpenRequires.guarded_requiresDecided'
   depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in #print axioms guarded_requiresDecided
+
+/--
+info: 'Strata.Dyn.ContractSemTest.OpenRequires.g_zero_not_admitted'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in #print axioms g_zero_not_admitted
 
 /--
 info: 'Strata.Dyn.ContractSemTest.OpenRequires.ext_checked_not_verified'
@@ -811,10 +950,10 @@ info: 'Strata.Dyn.ContractSemTest.OpenRequires.gap_not_verified'
 #guard_msgs (whitespace := lax) in #print axioms gap_not_verified
 
 /--
-info: 'Strata.Dyn.ContractSemTest.OpenRequires.gap_whole_verified'
+info: 'Strata.Dyn.ContractSemTest.OpenRequires.gap_whole_refuted'
   depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs (whitespace := lax) in #print axioms gap_whole_verified
+#guard_msgs (whitespace := lax) in #print axioms gap_whole_refuted
 
 /--
 info: 'Strata.Dyn.ContractSemTest.OpenRequires.cell_requiresDecided'
