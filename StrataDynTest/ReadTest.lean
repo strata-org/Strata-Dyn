@@ -210,7 +210,7 @@ module m {
 #guard_msgs in
 #eval nameTrip "m._"
 
--- The reader splits at every `.`, quoted or not, so no name it reads has a `.` in a segment.
+-- The reader splits at each `.` outside `«` and `»`, with or without the pipes.
 /-- info: [["m", "a", "b"]]
 module m {
   func @m.a.b() -> base.Unit {
@@ -222,6 +222,37 @@ module m {
 -/
 #guard_msgs in
 #eval nameTrip "|m.a.b|"
+
+-- A segment with a `.` in it is between `«` and `»`, and the printer puts the name in pipes.
+/-- info: [["m", "a.b"]]
+module m {
+  func @|m.«a.b»|() -> base.Unit {
+    entry.0():
+      %p.0 : base.Fn([], base.Unit) = const @|m.«a.b»|
+      ret(unit)
+  }
+}
+-/
+#guard_msgs in
+#eval nameTrip "|m.«a.b»|"
+
+-- Without the pipes, `«` and `»` belong to the identifier's syntax, not to the name: a whole
+-- identifier between them loses them, and one that starts outside them doesn't read.
+/-- info: [["a", "b"]]
+module m {
+  func @a.b() -> base.Unit {
+    entry.0():
+      %p.0 : base.Fn([], base.Unit) = const @a.b
+      ret(unit)
+  }
+}
+-/
+#guard_msgs in
+#eval nameTrip "«a.b»"
+
+/-- info: t.dyn:2:10: unexpected identifier; expected '(' -/
+#guard_msgs in
+#eval nameTrip "m.«a.b»"
 
 -- A name spelled like a keyword reads and prints pipe-delimited, wherever it is: a module,
 -- function, value or block name, a keyword of Dyn (`ret`, `unit`) or of the Init dialect

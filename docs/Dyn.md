@@ -870,8 +870,15 @@ module m {
 * **Terminators** print as applications without a result. The base's control flow drops
   `base.`: `jump ^done.0(%v.0)`, `branch(%c.0) ^some.0() ^none.0()`, `unreachable`. A jump
   to the exit is `ret(%ret.0)`.
-* **Names** print dotted, as one identifier, escaped whole when needed: `@|m.<module>|`. A
-  function name is marked `@`.
+* **Names** print dotted, as one identifier, between pipes when needed: `@|m.<module>|`. A
+  string segment that would not read back as it is (one with a `.`, a `«` or a line break in
+  it, or of digits only) is written between `«` and `»`, inside the pipes: `@|m.«x.y»|` has
+  the two segments `m` and `x.y`, and `@m.x.y` has three. Inside the quotes, `\\`, `\»` and
+  `\n` stand for a backslash, a `»` and a line break, and the pipes double each backslash: the
+  segment `x.\` prints as `@|m.«x.\\\\»|`. Without the pipes, the quotes are lost: `@«x.y»`
+  reads as the two segments `x` and `y`. The one-segment name `_` is `«_»`, since the
+  root prints as `_`, and an operation of the one segment `jump`, `branch` or `unreachable`,
+  other than the base's, is written in quotes, e.g. `«jump»`. A function name is marked `@`.
 * **Literals** are untagged, and a literal's form fixes its type, with no widening. An
   integer `5` or `-1` is a `base.Int`. A float always has a decimal point or an exponent
   (`1.0`, `0.0025`, `1e22`), and is the shortest decimal that reads back as it, or `inf`,

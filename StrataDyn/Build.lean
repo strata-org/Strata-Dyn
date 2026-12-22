@@ -217,7 +217,8 @@ def error (msg : String) : BuildM env α Unit :=
 def errorParts (parts : Array MsgPart) : BuildM env α Unit :=
   modify fun s => { s with errors := s.errors.push parts }
 
-/-- `n`, dotted, for an error message. -/
+/-- `n`'s segments joined by `.`, unquoted, for an error message.  Unlike the printed text
+(`ToDDM.nameText`), two names may give the same text: the one segment `a.b`, and `a` then `b`. -/
 def nameText : Name → String
   | .base => "_"
   | .str .base s => s

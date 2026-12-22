@@ -19,7 +19,7 @@ record value: `{head = "head.0", done = "done.0"}`, with `done` left out when th
 A record with any other field does not read, so that a field that the check does not know, such
 as the label of a labelled `break`, is reported rather than dropped.  A block's label is written
 as the printer writes it (`ToDDM.nameText`) and read back as the reader reads it
-(`ToDDM.nameOfText`), so it reads back exactly as the label that names its block does.
+(`ToDDM.nameOfText`), so it reads back as the same label (`Name.ofText_text`).
 -/
 
 namespace Strata.Dyn

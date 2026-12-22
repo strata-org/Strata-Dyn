@@ -529,9 +529,8 @@ private def still := "module m {
 #guard_msgs in
 #eval do IO.print (toString (← lowered StaticEnv.env still).2)
 
-/-! A field's name is any string. A value read from a field whose name is not an ASCII identifier
-is named `sel.k`, not after the field: `«0»` would print `0.k`, which reads back as two numeric
-segments, the name of `%|0.0|` here. `lowered` reads each result back. -/
+/-! A field's name is any string. A value read from a field whose name is not an ASCII identifier,
+such as `0`, is named `sel.k`, not after the field. `lowered` reads each result back. -/
 
 private def oddFields := "module m {
   func @odd(%o.0 : still.Odd, %|0.0| : base.Int, %sel.0 : base.Int) -> base.Int {

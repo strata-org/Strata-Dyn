@@ -12,6 +12,7 @@ public import StrataDDM.Integration.Lean.OfAstM
 -- Private: translating a checked IR needs the environment representation at codegen time.
 import StrataDyn.Env.WF
 import StrataDyn.FloatText
+import StrataDyn.NameText
 import StrataDDM.Format
 import StrataDDM.Ion
 import StrataDDM.Integration.Lean -- shake: keep
@@ -72,7 +73,9 @@ module m {
   A jump to the exit is `ret(%ret.0)`.
 * A name prints dotted, as one identifier, escaped whole when a segment needs it or the name is
   a keyword: `@|m.<module>|`, `module |ret| {`.  A numeric segment prints as its digits:
-  `entry.0`.  A function's name is marked `@`, both where it is defined and where a constant
+  `entry.0`.  A string segment that would not read back as it is (one with a `.`, a `«` or a
+  line break in it, or of digits only) is written between `«` and `»`: `@|m.«x.y»|`, and the
+  one-segment name `_` is `«_»`, since the root prints as `_`.  A function's name is marked `@`, both where it is defined and where a constant
   names it: `ret(@m.counter)`.
 * A literal carries no type tag, and its form fixes its type exactly, with no widening.  An
   integer, `5` or `-1`, is a `base.Int`.  A float always has a decimal point or an exponent,
@@ -162,11 +165,11 @@ By default each constant a function or a ghost uses is written at its uses, and 
 dropped: `%int.0 : py.Value = py.intLit(1)` rather than `%c.0 : base.Int = const 1` and
 `%int.0 : py.Value = py.intLit(%c.0)`.  The folded form is in the same dialect.
 
-A name does not read back as printed if one of its string segments contains `.` or is a nonempty
-run of digits, if it is the one segment `_`, which is how the root prints, or if it is printed
-inside the module and has a line break, since the printer indents the next line.
-A name spelled like a keyword of the dialect, such as `ret` or `unit`, prints pipe-delimited:
-`module |ret| {`.
+Every name reads back as printed.  A name's text reads back as the name (`Name.ofText_text`)
+and holds no line break, which the formatter would indent (`Name.newline_not_mem_text`).  An
+operation's text reads back as the operation (`Name.ofOpText_opText`): the base's control flow
+prints without its namespace, so another operation of the one segment `jump`, `branch` or
+`unreachable` is written in quotes, e.g. `«jump»`.
 -/
 
 namespace Strata.Dyn
@@ -181,8 +184,8 @@ dialect Dyn;
 
 /*
   A hierarchical name, printed dotted as one identifier, escaped whole when it needs to be:
-  `py.Value`, `entry.0`, `@|m.<module>|`.  The reader splits it at each `.`, and reads an
-  all-digit segment as a numeric one.
+  `py.Value`, `entry.0`, `@|m.<module>|`, `@|m.«x.y»|`.  The reader splits it at each `.`
+  outside `«` and `»`, and reads a segment of digits only, outside them, as a numeric one.
 */
 category MName;
 op name (s : Ident) : MName => s;
@@ -382,26 +385,24 @@ namespace ToDDM
 
 open Strata.Dyn.DDM
 
-/-- A name's text: its segments, dotted.  The root alone is `_`. -/
-public def nameText : Name → String
-  | .base => "_"
-  | .str .base s => s
-  | .num .base i => toString i
-  | .str pre s => s!"{nameText pre}.{s}"
-  | .num pre i => s!"{nameText pre}.{i}"
+/-- A name's text, as one identifier spells it (`Name.text`): its segments, dotted, with each
+string segment that would not read back as it is between `«` and `»`.  The root alone is `_`. -/
+public def nameText (n : Name) : String := n.text
 
-/-- The name whose text is `s`, as the reader reads an identifier: its `.`-separated segments,
-a segment of digits only being a number.  `_` alone is the root. -/
-public def nameOfText (s : String) : Name :=
-  if s == "_" then .base
-  else
-    (s.splitOn ".").foldl (init := .base) fun pre seg =>
-      match if seg.all Char.isDigit then seg.toNat? else none with
-      | some i => .num pre i
-      | none => .str pre seg
+/-- The name whose text is `s`, as the reader reads an identifier (`Name.ofText`), so that
+`nameOfText (nameText n) = n` (`Name.ofText_text`). -/
+public def nameOfText (s : String) : Name := Name.ofText s
 
 /-- A name, as one identifier. -/
 def name (n : Name) : MName SourceRange := .name .none ⟨.none, nameText n⟩
+
+/-- An operation's name, as one identifier (`Name.opText`): the base's control flow without its
+namespace. -/
+def opName (n : Name) : MName SourceRange := .name .none ⟨.none, n.opText⟩
+
+/-- The operation whose identifier is `s`, as the reader reads it (`Name.ofOpText`), so that the
+text of `opName n` reads back as `n` (`Name.ofOpText_opText`). -/
+public def opOfText (s : String) : Name := Name.ofOpText s
 
 def int (i : Int) : MInt SourceRange :=
   match i with
@@ -558,22 +559,18 @@ mutual
 exit as `ret`. -/
 def term {env : Env Unit} {α : Type} (cx : Cx) : Terminator env α → MTerm SourceRange
   | .apply _ r tyArgs args ks ⟨regions⟩ =>
-    let generic (n : Name) :=
-      .termApply .none (name n) (typeArgs tyArgs.args) (operands cx args) (succs cx ks)
-        ⟨.none, ⟨regionList cx regions⟩⟩
+    let generic := .termApply .none (opName r.name) (typeArgs tyArgs.args) (operands cx args)
+      (succs cx ks) ⟨.none, ⟨regionList cx regions⟩⟩
     if r.name == bn "jump" then
       match ks with
-      | #[k] => if k.label == Label.exit then .termRet .none (operands cx k.args)
-        else generic (.str .base "jump")
-      | _ => generic (.str .base "jump")
-    else if r.name == bn "branch" then generic (.str .base "branch")
-    else if r.name == bn "unreachable" then generic (.str .base "unreachable")
-    else generic r.name
+      | #[k] => if k.label == Label.exit then .termRet .none (operands cx k.args) else generic
+      | _ => generic
+    else generic
 
 def insn {env : Env Unit} {α : Type} (cx : Cx) : Instruction env α → MInsn SourceRange
   | .const _ d c => .insnConst .none (valDecl cx.names d) (const c)
   | .apply _ d r tyArgs args ks ⟨regions⟩ =>
-    .insnApply .none (valDecl cx.names d) (name r.name) (typeArgs tyArgs.args)
+    .insnApply .none (valDecl cx.names d) (opName r.name) (typeArgs tyArgs.args)
       (operands cx args) (succs cx ks) ⟨.none, ⟨regionList cx regions⟩⟩
 
 /-- Instructions, less the folded constants. -/

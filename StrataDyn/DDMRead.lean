@@ -81,9 +81,10 @@ both printed forms.  `Module.ofDDM` does the same from a DDM term.
   initializer names only the ghosts declared before its own, and an invariant names none.  A
   ghost's regions refer to no function.  An attribute may name a ghost of the module too.
 
-A name reads back as printed unless one of its string segments contains `.` or is a nonempty
-run of digits, it is the one segment `_`, which is how the root prints, or it is printed inside
-the module and has a line break, since the printer indents the next line.  A name spelled like one of the dialect's keywords is written pipe-delimited:
+A name's text reads back as the name (`Name.ofText_text`): the reader splits an identifier at
+each `.` outside `«` and `»`, and reads a segment of digits only, outside them, as a numeric one.
+An operation named `jump`, `branch` or `unreachable`, without quotes, is the base's
+(`Name.ofOpText`).  A name spelled like one of the dialect's keywords is written pipe-delimited:
 `module |ret| {`.
 -/
 
@@ -100,7 +101,8 @@ open DDM
 
 /-! ## Names, literals and types -/
 
-/-- The name a printed identifier denotes: dotted segments, all-digit ones numeric. -/
+/-- The name a printed identifier denotes (`Name.ofText`): its segments, split at each `.`
+outside `«` and `»`, with those of digits only outside them numeric. -/
 def nameOf (s : String) : Name := ToDDM.nameOfText s
 
 /-- An identifier's text, for a message. -/
@@ -168,17 +170,18 @@ def type {env : Env Unit} (t : MType SourceRange) : Result (TypeExpr env) := do
   | .ty e => pure e
   | .list _ => .error ⟨typeAnn t, "a list of types where a type is expected"⟩
 
-/-- The operation `s` names, with its signature. -/
-def insnRef {env : Env Unit} (ann : SourceRange) (s : String) :
-    Result ((isig : InsnSig env) × InsnRef env isig) :=
-  match env.get? (nameOf s) with
-  | some (.insn r) => .ok ⟨_, r⟩
+/-- The operation that the identifier `n` names, with its signature, and the text that messages
+give it: the identifier as written, or the full name of the base's control flow, which is written
+without its namespace. -/
+def insnRef {env : Env Unit} (ann : SourceRange) (n : MName SourceRange) :
+    Result (String × (isig : InsnSig env) × InsnRef env isig) :=
+  let w := identText n
+  let o := ToDDM.opOfText w
+  let s := if o == ToDDM.nameOfText w then w else ToDDM.nameText o
+  match env.get? o with
+  | some (.insn r) => .ok (s, ⟨_, r⟩)
   | some (.type _) => .error ⟨ann, s!"{s} is a type, not an operation"⟩
   | none => .error ⟨ann, s!"unknown operation {s}"⟩
-
-/-- An operation's name: the base's control flow is printed without its namespace. -/
-def baseControl (s : String) : String :=
-  if s == "jump" || s == "branch" || s == "unreachable" then s!"base.{s}" else s
 
 /-- The integer an integer literal denotes. -/
 def int : MInt SourceRange → Int
@@ -555,8 +558,7 @@ def insnList (fx : FnCtx env) (scope : Scope env) :
     let rest ← insnList fx scope is
     return (fun _ => pure (.const ann ⟨id, t⟩ k)) :: rest
   | .insnApply ann d n ⟨_, ta⟩ ⟨_, args⟩ ⟨_, ss⟩ ⟨_, ⟨regions⟩⟩ :: is => do
-    let s := baseControl (identText n)
-    let ⟨isig, op⟩ ← (insnRef ann s : Result _)
+    let (s, ⟨isig, op⟩) ← (insnRef ann n : Result _)
     if isig.returnType.isNone then fail ann s!"{s} ends a block, so it defines no value"
     checkEffect ann s isig
     let targs ← typeArgs ann s isig ta
@@ -597,8 +599,7 @@ def term (fx : FnCtx env) (scope : Scope env) : MTerm SourceRange →
     let (pre, ids) ← operands fx "ret" result args
     return (pre, fun r => return .jump ann ⟨Label.exit, ← ids r⟩)
   | .termApply ann n ⟨_, ta⟩ ⟨_, args⟩ ⟨_, ss⟩ ⟨_, ⟨regions⟩⟩ => do
-    let s := baseControl (identText n)
-    let ⟨isig, op⟩ ← (insnRef ann s : Result _)
+    let (s, ⟨isig, op⟩) ← (insnRef ann n : Result _)
     if isig.returnType.isSome then fail ann s!"{s} returns a value, so it cannot end a block"
     checkEffect ann s isig
     let targs ← typeArgs ann s isig ta
