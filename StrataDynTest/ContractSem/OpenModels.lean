@@ -21,7 +21,8 @@ set_option autoImplicit false
 * `main` of a hand-built module, called with no arguments from the empty state (`mainE`), and its
   admission as a root of the whole program (`main_admitted`, `refuted_of_detN`);
 * runs past an equality, an `any` request and a deterministic stretch (`Conf.detN_past_eq`,
-  `Run.past_eq`, `Run.past_any`, `Run.detN_then`), and values that hold no handle.
+  `Run.past_eq`, `Run.past_any`, `Run.detN_then`), and the integers, none of which holds a handle
+  (`allNoHandle_int`).
 -/
 
 namespace Strata.Dyn.ContractSemTest.OpenVerdict
@@ -108,8 +109,8 @@ theorem Run.detN_then (k : Nat) {b : Conf Γ E Unit}
     (hr : Run Γ Mod (den Γ Mod) C root b x) : Run Γ Mod (den Γ Mod) C root a x :=
   Run.trans (Run.of_detN k h) hr
 
-/-- An `any` request answered by `v`, then a run. -/
-theorem Run.past_any {t : Ty} {v : Γ.I t} (hv : NoHandle Γ a.cur ⟨t, v⟩)
+/-- An `any` request at a tag where no value holds a handle, answered by `v`, then a run. -/
+theorem Run.past_any {t : Ty} {v : Γ.I t} (hv : AllNoHandle Γ t)
     (ha : a.anyAt? t v = some a') (hr : Run Γ Mod (den Γ Mod) C root a' x) :
     Run Γ Mod (den Γ Mod) C root a x :=
   .cons (Step.of_anyAt? hv ha) hr
@@ -122,10 +123,9 @@ theorem Run.past_eq {t : Ty} {u w : Γ.I t} {b : Bool} (he : a.eq? = some ⟨t, 
 
 end
 
-/-- An integer of a model holds no handle. -/
-theorem noHandle_int (m : theory.Model) (s : m.interp.S) (n : Int) :
-    NoHandle m.interp s ⟨M.int, n⟩ :=
-  NoHandle.of_free (Γ := m.interp) (heads := theory.heads) theory.parts_free s ⟨M.int, n⟩ rfl
+/-- No integer of a model holds a handle, in any state. -/
+theorem allNoHandle_int (m : theory.Model) : AllNoHandle m.interp M.int :=
+  AllNoHandle.of_free (Γ := m.interp) (heads := theory.heads) theory.parts_free rfl
 
 /-- A module of one function. -/
 def oneFn (n : String) (f : Func E Unit) : Module.Raw E Unit :=

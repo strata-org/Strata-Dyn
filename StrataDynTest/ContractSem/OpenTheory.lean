@@ -697,7 +697,7 @@ theorem pick_agree : RuleKeyAgree .lax rel (pos OpenTest.pick.name) #[] (havocOp
     cases vs with
     | nil =>
       exact ⟨.any (fun n => (intOfNat n : Int))
-          (fun _ s => NoHandle.of_free parts_free s _ rfl) (fun _ => .ret rfl) fun _ _ => .ret _,
+          (AllNoHandle.of_free parts_free rfl) (fun _ => .ret rfl) fun _ _ => .ret _,
         fun _ _ _ => .fail nofun rfl⟩
     | cons => trivial⟩
 

@@ -53,7 +53,9 @@ What proofs over the semantics' runs, at every interpretation, use instead of un
   reading with nothing transparent reaches (`Reached.of_opaque`, `Reached.nil`).
 * **Choices**: each answer to a choice resumes the run (`Conf.chooseAt?`, `Conf.bindAt?`,
   `Conf.anyAt?`, `Conf.havocTo?`, and their steps); a step or a run that ends from an `any`
-  request answers it (`Step.any_inv`, `Run.any_inv`).
+  request answers it (`Step.any_inv`, `Run.any_inv`), at a tag where no value holds a handle; at
+  another tag, or at a tag with no value, the request ends the run unsupported
+  (`Conf.det_any_unanswered`, `Conf.det_any_declined`).
 -/
 
 namespace Strata.Dyn.ContractSem
@@ -454,7 +456,7 @@ theorem Step.det_unique {C : Calls Γ M} {a : Conf Γ env α}
     have : ∃ j, Γ.freshCaps a.now j := ⟨j, h₆⟩
     simp [Conf.det, h₁, h₂, Conf.direct, h₃, h₄, h₅, sigless_of_callee h₅, this] at hd
   | any v h₁ h₂ h₃ =>
-    have : ∃ v, NoHandle Γ a.cur ⟨_, v⟩ := ⟨v, h₃⟩
+    have : AllNoHandle Γ _ ∧ Nonempty (Γ.I _) := ⟨h₃, ⟨v⟩⟩
     simp [Conf.det, h₁, h₂, this] at hd
   | anyState w h₁ h₂ h₃ h₄ h₅ =>
     have : ∃ w, Γ.havoc a.now.world w := ⟨w, h₅⟩
@@ -1748,9 +1750,10 @@ def Conf.anyAt? (a : Conf Γ env α) (t : Ty) (v : Γ.I t) : Option (Conf Γ env
     | _ => none
   | none => none
 
-/-- **An `any` request answered by a value that holds no handle is a step.** -/
+/-- **An `any` request at a tag where no value holds a handle, answered by any value, is a
+step.** -/
 theorem Step.of_anyAt? {C : Calls Γ M} {a a' : Conf Γ env α} {t : Ty} {v : Γ.I t}
-    (hv : NoHandle Γ a.cur ⟨t, v⟩) (ha : a.anyAt? t v = some a') :
+    (hv : AllNoHandle Γ t) (ha : a.anyAt? t v = some a') :
     Step Γ M D C root a (.running a') := by
   unfold Conf.anyAt? at ha
   split at ha
@@ -1763,13 +1766,13 @@ theorem Step.of_anyAt? {C : Calls Γ M} {a a' : Conf Γ env α} {t : Ty} {v : Γ
     · cases ha
   · cases ha
 
-/-- **Every step at an `any` request answers it**: where the request of the tag `t` takes a value
-`v₀` that holds no handle, a step from `a` goes on where `a` resumes with some value `v` that
-holds no handle. -/
+/-- **Every step at an `any` request answers it**: where the request is at a tag `t` where no
+value holds a handle, and takes a value `v₀`, a step from `a` goes on where `a` resumes with some
+value `v`. -/
 theorem Step.any_inv {C : Calls Γ M} {a : Conf Γ env α} {t : Ty} {v₀ : Γ.I t}
-    {x : Trace.Config (Conf Γ env α) (Final Γ)} (hv : NoHandle Γ a.cur ⟨t, v₀⟩)
+    {x : Trace.Config (Conf Γ env α) (Final Γ)} (hv : AllNoHandle Γ t)
     (hc : (a.anyAt? t v₀).isSome) (hs : Step Γ M D C root a x) :
-    ∃ v a', NoHandle Γ a.cur ⟨t, v⟩ ∧ a.anyAt? t v = some a' ∧ x = .running a' := by
+    ∃ v a', a.anyAt? t v = some a' ∧ x = .running a' := by
   unfold Conf.anyAt? at hc
   split at hc
   · next p hrun =>
@@ -1778,12 +1781,12 @@ theorem Step.any_inv {C : Calls Γ M} {a : Conf Γ env α} {t : Ty} {v₀ : Γ.I
       split at hc
       · next h =>
         subst h
-        have hex : ∃ v, NoHandle Γ a.cur ⟨t', v⟩ := ⟨v₀, hv⟩
+        have hex : AllNoHandle Γ t' ∧ Nonempty (Γ.I t') := ⟨hv, ⟨v₀⟩⟩
         cases hs with
         | det h => simp [Conf.det, hrun, ht, hex] at h
-        | any v h₁ h₂ h₃ =>
+        | any v h₁ h₂ =>
           rw [hrun] at h₁; cases h₁; rw [ht] at h₂; cases h₂
-          exact ⟨v, _, h₃, by simp [Conf.anyAt?, hrun, ht], rfl⟩
+          exact ⟨v, _, by simp [Conf.anyAt?, hrun, ht], rfl⟩
         | choose _ h₁ h₂ => rw [hrun] at h₁; cases h₁; rw [ht] at h₂; cases h₂
         | new _ h₁ h₂ => rw [hrun] at h₁; cases h₁; rw [ht] at h₂; cases h₂
         | bind _ h₁ h₂ => rw [hrun] at h₁; cases h₁; rw [ht] at h₂; cases h₂
@@ -1793,19 +1796,43 @@ theorem Step.any_inv {C : Calls Γ M} {a : Conf Γ env α} {t : Ty} {v₀ : Γ.I
     · cases hc
   · cases hc
 
-/-- **A run that ends from an `any` request answers it first**: where the request of the tag `t`
-takes a value `v₀` that holds no handle, a run from `a` to an end goes on, to the same end, from
-where `a` resumes with some value `v` that holds no handle. -/
+/-- **A run that ends from an `any` request answers it first**: where the request is at a tag `t`
+where no value holds a handle, and takes a value `v₀`, a run from `a` to an end goes on, to the
+same end, from where `a` resumes with some value `v`. -/
 theorem Run.any_inv {C : Calls Γ M} {a : Conf Γ env α} {t : Ty} {v₀ : Γ.I t} {y : Final Γ}
-    (hv : NoHandle Γ a.cur ⟨t, v₀⟩) (hc : (a.anyAt? t v₀).isSome)
+    (hv : AllNoHandle Γ t) (hc : (a.anyAt? t v₀).isSome)
     (hr : Run Γ M D C root a (.ended y)) :
-    ∃ v a', NoHandle Γ a.cur ⟨t, v⟩ ∧ a.anyAt? t v = some a' ∧ Run Γ M D C root a' (.ended y) := by
+    ∃ v a', a.anyAt? t v = some a' ∧ Run Γ M D C root a' (.ended y) := by
   cases hr with
-  | ended hs => obtain ⟨_, _, _, _, hx⟩ := Step.any_inv hv hc hs; cases hx
+  | ended hs => obtain ⟨_, _, _, hx⟩ := Step.any_inv hv hc hs; cases hx
   | cons hs hr' =>
-    obtain ⟨v, a', hv', ha, hx⟩ := Step.any_inv hv hc hs
+    obtain ⟨v, a', ha, hx⟩ := Step.any_inv hv hc hs
     cases hx
-    exact ⟨v, _, hv', ha, hr'⟩
+    exact ⟨v, _, ha, hr'⟩
+
+/-- **An `any` request that the step can't answer ends the run unsupported**: at a tag where some
+value may hold a handle, or that has no value, the step declines it. -/
+theorem Conf.det_any_unanswered {a : Conf Γ env α} {p} {t : Ty} {k}
+    (hrun : a.top.run = some p) (ht : p.tree = .vis (.inr (.any t)) k)
+    (hv : ¬ (AllNoHandle Γ t ∧ Nonempty (Γ.I t))) :
+    a.det Γ D root = some (.ended (.unsupported [] (a.site root) .declined)) := by
+  simp [Conf.det, hrun, ht, hv]
+
+/-- **An `any` request at a tag where some value may hold a handle ends the run unsupported**: the
+step declines it, rather than answering only the values that hold none. -/
+theorem Conf.det_any_declined {a : Conf Γ env α} {t : Ty} {v₀ : Γ.I t}
+    (hc : (a.anyAt? t v₀).isSome) (hv : ¬ AllNoHandle Γ t) :
+    a.det Γ D root = some (.ended (.unsupported [] (a.site root) .declined)) := by
+  unfold Conf.anyAt? at hc
+  split at hc
+  · next p hrun =>
+    split at hc
+    · next t' k ht =>
+      split at hc
+      · next h => subst h; simp [Conf.det, hrun, ht, hv]
+      · cases hc
+    · cases hc
+  · cases hc
 
 /-- Where the top frame's rule resumes after its havoc of the state gives the world `w`. -/
 def Conf.havocTo? (a : Conf Γ env α) (w : Γ.W) : Option (Conf Γ env α) :=

@@ -19,7 +19,8 @@ rule agrees with the machine's: from related operands, the two rules' trees agre
 * **Agreement of trees** (`TreeAgree`), in one of two modes.  In both, where the machine returns,
   exits, fails, blocks, chooses, asks or updates, the reading does the same with related values,
   or answers a logical request in place (`eq`, `locs`), or answers the machine's choice of a number
-  by its `any` request, through a value for each number (`pick`).  Where the machine stops with a
+  by its `any` request, through a value for each number (`pick`), at a tag where no value holds a
+  handle (`AllNoHandle`), the only tags where the step answers it.  Where the machine stops with a
   gap, a `strict` reading stops unsupported too, and a `lax` one may do anything that can't stop
   the run (`LaxSafe`): it never blocks, never runs the operation again, and runs no region's body
   as a frame and calls no closure (`GapOK`).  A reading's answer, world or
@@ -256,7 +257,7 @@ inductive TreeAgree : Tree I Exec.Run W rs ps S X → CTree Γ.I Γ.W rs ps S' Y
   | choose {k : Nat → Tree I Exec.Run W rs ps S X} {k' : Nat → CTree Γ.I Γ.W rs ps S' Y} :
       (∀ n, TreeAgree (k n) (k' n)) → TreeAgree (.choose k) (.choose k')
   | any {t : Ty} {k : Nat → Tree I Exec.Run W rs ps S X} {k' : Γ.I t → CTree Γ.I Γ.W rs ps S' Y}
-      (pick : Nat → Γ.I t) : (∀ n s, NoHandle Γ s ⟨t, pick n⟩) →
+      (pick : Nat → Γ.I t) : AllNoHandle Γ t →
       (∀ n, TreeAgree (k n) (k' (pick n))) → (∀ y, (∀ n, pick n ≠ y) → GapOK md (k' y)) →
       TreeAgree (.choose k) (.vis (.inr (.any t)) k')
   | eq {m : Tree I Exec.Run W rs ps S X} {t : Ty} {x y : Γ.I t}

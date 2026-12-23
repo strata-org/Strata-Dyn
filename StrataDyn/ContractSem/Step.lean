@@ -35,11 +35,14 @@ requests are answered in place; a region request pushes the region's body, whose
 resumes the rule; a call is the call reading's.  Inside the entry-state bracket, cells and the
 world are read in the state at the call.  **A contract region and the bracket write nothing**: a
 write of a cell is declined there, and so is a world update that would change the world.  A new
-cell and a new captures cell go where the interpretation's allocator allows.  `any` answers only a
-value that holds no ref and no closure, so a choice grants access to no cell.  A request with a
-choice that has no answer (no place the allocator allows, no value holding no handle, no world the
-havoc allows) is declined, so a run stops without an end only at a call the reading gives no reply,
-such as one whose contract allows none.
+cell and a new captures cell go where the interpretation's allocator allows.  `any` is answered
+by any value of its tag, at a tag where no value holds a ref or a closure, in any state
+(`AllNoHandle`), so a choice grants access to no cell.  At another tag, such as a list of refs, it
+is declined: answering it with only the values that hold no handle would give a reading fewer
+values than it asks for.  A request with a choice that has no answer (no
+place the allocator allows, no value of the tag, no world the havoc allows) is declined too, so a
+run stops without an end only at a call the reading gives no reply, such as one whose contract
+allows none.
 
 **Calls.**  A call resolves its closure to a function of the module, with what the closure
 captured and the call's arguments of its parameters' tags (an `Invocation`); the `requires`
@@ -402,6 +405,10 @@ def IsHandle (v : Dyn Γ.I) : Prop := (∃ u, v.1 = Ty.ref u) ∨ ∃ ts u, v.1 
 grants access to no cell and no captures. -/
 def NoHandle (s : Γ.S) (v : Dyn Γ.I) : Prop := ∀ w, Reach Γ s [v] w → ¬ IsHandle w
 
+/-- **No value of tag `t` holds a handle**, in any state: the tags where a request for any value
+is answered. -/
+def AllNoHandle (t : Ty) : Prop := ∀ s (v : Γ.I t), NoHandle Γ s ⟨t, v⟩
+
 end
 
 /-! ## Configurations -/
@@ -746,8 +753,9 @@ noncomputable def Conf.exit (D : Den Γ env α) (root : Root Γ M) (a : Conf Γ 
 
 variable (Γ) in
 /-- **The deterministic step** of `a`, if its next step makes no choice: `none` at a choice, a new
-cell, a new captures cell, a request for any value or any world, and a call whose `requires`
-clauses hold, where `Step` takes the choice or the call reading's reply, when there is one. -/
+cell, a new captures cell, a request for any value at a tag where no value holds a handle, a
+request for any world, and a call whose `requires` clauses hold, where `Step` takes the choice or
+the call reading's reply, when there is one. -/
 noncomputable def Conf.det (D : Den Γ env α) (root : Root Γ M) (a : Conf Γ env α) :
     Option (Trace.Config (Conf Γ env α) (Final Γ)) :=
   open Classical in
@@ -862,7 +870,7 @@ noncomputable def Conf.det (D : Den Γ env α) (root : Root Γ M) (a : Conf Γ e
             | .undefined => ended (.failed [] site .domain)
             | .unsupported w => ended (.unsupported [] site w)
         | none => ill
-      | .any t, _ => choice (∃ v, NoHandle Γ a.cur ⟨t, v⟩)
+      | .any t, _ => choice (AllNoHandle Γ t ∧ Nonempty (Γ.I t))
       | .eq _ x y, k => some (.running (a.resume p (k (decide (x = y)))))
       | .atEntry true, k => some (.running { a.resume p (k ()) with depth := a.depth + 1 })
       | .atEntry false, k =>
@@ -884,8 +892,8 @@ section
 variable (Γ : Interp) (M : Module.Raw env α)
 
 /-- **One step** of an activation running `root`, whose clauses `D` reads and whose calls `C`
-reads: the deterministic step, or a choice.  `any` answers a value that holds no handle in the
-state the top frame reads. -/
+reads: the deterministic step, or a choice.  `any` answers any value of its tag, where no value of
+the tag holds a handle (`AllNoHandle`). -/
 inductive Step (D : Den Γ env α) (C : Calls Γ M) (root : Root Γ M) :
     Conf Γ env α → Trace.Config (Conf Γ env α) (Final Γ) → Prop where
   | det {a x} : a.det Γ D root = some x → Step D C root a x
@@ -905,7 +913,7 @@ inductive Step (D : Den Γ env α) (C : Calls Γ M) (root : Root Γ M) :
           if j' = j then some (caps ++ [(⟨t, v⟩ : Dyn Γ.I)]) else a.now.caps j' } }.resume
           p (k (⟨⟨idx, j, trivial⟩⟩ : FnRef Run (sig.1.map Γ.I) (Γ.I sig.2)))))
   | any {a p t k} (v : Γ.I t) : a.top.run = some p → p.tree = .vis (.inr (.any t)) k →
-      NoHandle Γ a.cur ⟨t, v⟩ → Step D C root a (.running (a.resume p (k v)))
+      AllNoHandle Γ t → Step D C root a (.running (a.resume p (k v)))
   | anyState {a p k} (w : Γ.W) : a.top.run = some p → p.tree = .vis (.inr .anyState) k →
       root.isFn = true → a.depth = 0 → Γ.havoc a.now.world w →
       Step D C root a (.running ({ a with now := { a.now with world := w } }.resume p (k ())))

@@ -150,7 +150,7 @@ theorem body_run (Mod : Module.Raw E Unit) (m : theory.Model)
     Run m.interp Mod (bD Mod m) (noCalls m.interp Mod) (bR Mod m) (bodyAt m ctx x)
       (.ended (.done ⟨M.bool, decide (v = x)⟩ ctx.now)) :=
   Run.trans (Run.of_detN 1 (body_any_at Mod m ctx x)) <|
-    .cons (Step.of_anyAt? (noHandle_int m _ v) (body_any Mod m ctx x v)) <|
+    .cons (Step.of_anyAt? (allNoHandle_int m) (body_any Mod m ctx x v)) <|
       Run.of_detN _ (bodyV_detN Mod m ctx x v)
 
 /-- **The body is unsupported at every index**, in any module and context: one run returns
@@ -164,7 +164,7 @@ theorem body_chosen (Mod : Module.Raw E Unit) (m : theory.Model)
       have h' : decide (x = x) = decide (x + 1 = x) := eq_of_heq (Sigma.mk.inj h).2
       rw [decide_eq_true rfl, decide_eq_false (by omega : ¬ x + 1 = x)] at h'
       cases h')
-  obtain ⟨v, a', -, ha', hr'⟩ := Run.any_inv (noHandle_int m _ 0)
+  obtain ⟨v, a', ha', hr'⟩ := Run.any_inv (v₀ := (0 : Int)) (allNoHandle_int m)
     (by rw [body_any Mod m ctx x 0]; rfl) (Run.ends_after_detN 1 (body_any_at Mod m ctx x) hr)
   rw [body_any Mod m ctx x v] at ha'
   cases ha'

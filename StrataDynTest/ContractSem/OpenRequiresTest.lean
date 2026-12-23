@@ -190,14 +190,14 @@ private theorem p_run (m : theory.Model) (s : m.interp.S) (v : Int) :
     Run m.interp pickMod (pD m) (noCalls _ _) (pR m) (pStart m s)
       (.ended (.done ⟨M.bool, decide (v = 0)⟩ s)) :=
   Run.trans (Run.of_detN 1 (p_one m s))
-    (.cons (Step.of_anyAt? (noHandle_int _ _ v) (p_after m s v)) (Run.of_detN _ (p_detN m s v)))
+    (.cons (Step.of_anyAt? (allNoHandle_int _) (p_after m s v)) (Run.of_detN _ (p_detN m s v)))
 
 /-- Every run of `pickIsZero` to an end returns a value. -/
 private theorem p_ends (m : theory.Model) (s : m.interp.S) (y : Final m.interp)
     (hr : Run m.interp pickMod (pD m) (noCalls _ _) (pR m) (pStart m s) (.ended y)) :
     ∃ v s', y = .done v s' := by
-  obtain ⟨v, a', -, ha, hr'⟩ :=
-    Run.any_inv (noHandle_int _ _ 0) (p_any_some m s) (Run.ends_after_detN 1 (p_one m s) hr)
+  obtain ⟨v, a', ha, hr'⟩ :=
+    Run.any_inv (allNoHandle_int _) (p_any_some m s) (Run.ends_after_detN 1 (p_one m s) hr)
   rw [p_after m s v] at ha
   cases ha
   exact ⟨_, _, Run.end_of_detN _ (p_detN m s v) hr'⟩
@@ -294,15 +294,15 @@ private theorem d_run (m : theory.Model) (s : m.interp.S) (v : Int) {n : Nat} {y
     (h : (dAfter m s v).detN m.interp (dD m) (pR m) n = some (.ended y)) :
     Run m.interp pickMod (dD m) (noCalls _ _) (pR m) (dStart m s) (.ended y) :=
   Run.trans (Run.of_detN 1 (d_one m s))
-    (.cons (Step.of_anyAt? (noHandle_int _ _ v) (d_after m s v)) (Run.of_detN _ h))
+    (.cons (Step.of_anyAt? (allNoHandle_int _) (d_after m s v)) (Run.of_detN _ h))
 
 /-- No run of `pickDiv` ends unsupported: each one returns `true` or fails at the division. -/
 private theorem d_supported (m : theory.Model) (s : m.interp.S) (via : List Site) (q : Site)
     (w : Why) :
     ¬ Run m.interp pickMod (dD m) (noCalls _ _) (pR m) (dStart m s)
       (.ended (.unsupported via q w)) := fun hr => by
-  obtain ⟨v, a', -, ha, hr'⟩ :=
-    Run.any_inv (noHandle_int _ _ 0) (d_any_some m s) (Run.ends_after_detN 1 (d_one m s) hr)
+  obtain ⟨v, a', ha, hr'⟩ :=
+    Run.any_inv (allNoHandle_int _) (d_any_some m s) (Run.ends_after_detN 1 (d_one m s) hr)
   rw [d_after m s v] at ha
   cases ha
   rcases v with (_ | n) | n

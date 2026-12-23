@@ -227,10 +227,10 @@ noncomputable def pickA3 : Conf (const 0).interp E Unit :=
 theorem pick_ends (C : Calls (const 0).interp pickMod) :
     Ends (const 0).interp pickMod C pick0 (.failed [] (site "main" 3) assertFails) :=
   Entry.ends_of_run 1 (by dyn_kernel_rfl : pick0.detN 1 = some (.running (pick0.at 1))) <|
-    Run.past_any (noHandle_int _ _ 0) (by dyn_kernel_rfl : (pick0.at 1).anyAt? M.int (0 : Int) =
+    Run.past_any (allNoHandle_int _) (by dyn_kernel_rfl : (pick0.at 1).anyAt? M.int (0 : Int) =
       some pickA1) <|
     Run.detN_then 2 (by dyn_kernel_rfl : pickA1.detN _ pD pR 2 = some (.running (pickA1.after pD pR 2))) <|
-    Run.past_any (noHandle_int _ _ 1) (by dyn_kernel_rfl : (pickA1.after pD pR 2).anyAt? M.int
+    Run.past_any (allNoHandle_int _) (by dyn_kernel_rfl : (pickA1.after pD pR 2).anyAt? M.int
       (1 : Int) = some pickA2) <|
     Run.detN_then 2 (by dyn_kernel_rfl : pickA2.detN _ pD pR 2 = some (.running (pickA2.after pD pR 2))) <|
     Run.past_eq (t := M.int) (u := (0 : Int)) (w := (1 : Int)) (b := false) (by dyn_kernel_rfl)
@@ -456,8 +456,8 @@ theorem pred_rest : ∀ g : NatPred, (predAfter g).detN fΓ (den fΓ predMod)
 theorem pred_reaches (g : NatPred) (C : Calls fΓ predMod) :
     Ends fΓ predMod C predE (.done ⟨predTag, g⟩ (s₀ _)) :=
   Entry.ends_of_run 1 (by dyn_kernel_rfl : predE.detN 1 = some (.running (predE.at 1))) <|
-    Run.past_any (NoHandle.of_free (Γ := fΓ) (heads := theory.heads) theory.parts_free _
-      ⟨predTag, g⟩ rfl) (pred_any g) <|
+    Run.past_any (AllNoHandle.of_free (Γ := fΓ) (heads := theory.heads) theory.parts_free rfl)
+      (pred_any g) <|
     Run.of_detN 10 (pred_rest g)
 
 /-! ## An extern called twice

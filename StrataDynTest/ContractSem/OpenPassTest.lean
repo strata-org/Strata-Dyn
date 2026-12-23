@@ -625,7 +625,7 @@ noncomputable def chA2 : Conf (const 0).interp E Unit :=
 theorem ch_ends (C : Calls (const 0).interp chMod) :
     Ends (const 0).interp chMod C ch0 (.failed [] (site "main" 3) assertFails) :=
   Entry.ends_of_run 1 (by dyn_kernel_rfl : ch0.detN 1 = some (.running (ch0.at 1))) <|
-    Run.past_any (noHandle_int _ _ 1) (by dyn_kernel_rfl : (ch0.at 1).anyAt? M.int (1 : Int) =
+    Run.past_any (allNoHandle_int _) (by dyn_kernel_rfl : (ch0.at 1).anyAt? M.int (1 : Int) =
       some chA1) <|
     Run.detN_then 3
       (by dyn_kernel_rfl : chA1.detN _ cD cR 3 = some (.running (chA1.after cD cR 3))) <|

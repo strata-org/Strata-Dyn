@@ -33,8 +33,9 @@ logical formula asks, which no run answers and the relation does.
 
 * `quant slot strict`: the universal of region `slot` over its index, an integer or a string
   (`IndexSort`), strict or tolerant;
-* `any t`: any value of tag `t` that holds no handle, no ref and no closure (`NoHandle`), so at a
-  tag some of whose values hold one, such as a list of refs, it answers only the others;
+* `any t`: any value of tag `t`, where no value of `t` holds a handle, a ref or a closure
+  (`AllNoHandle`); at a tag some of whose values may hold one, such as a list of refs, the request
+  ends the run unsupported;
 * `eq t a b`: whether `a` and `b` are equal;
 * `atEntry enter`: open (`true`) or close a bracket inside which reads go to the state at the call;
 * `locs t v loc`: the set of locations `v` names, a value of tag `loc`;

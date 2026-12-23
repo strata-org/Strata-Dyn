@@ -81,7 +81,8 @@ def Decl.fits : Option (Decl I W St) → ResultMark → Bool
 def openOp (d : OpenDecl I) (val : Payload (d.args.map I) → I d.ret) : Op I W St :=
   { shape := d.shape, rule := .machine (.pure (Fn.ofPayload d.args val)) }
 
-/-- A havoc's rule in a model: any value of tag `t` that holds no handle. -/
+/-- A havoc's rule in a model: the `any` request at tag `t`.  The step answers it with any value of
+`t` at a tag where no value holds a handle (`AllNoHandle`), and declines it at another tag. -/
 def havocOp (t : Ty) : Op I W St :=
   { shape := havocShape t, rule := .own (.vis (.inr (.any t)) .ret) }
 

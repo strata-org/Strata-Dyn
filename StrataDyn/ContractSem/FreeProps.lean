@@ -13,8 +13,8 @@ set_option autoImplicit false
 # Properties of free tags
 
 * `Ty.freeBy_ref`, `Ty.freeBy_fn`: a ref's and a closure's tags are never free.
-* `NoHandle.of_free`: if the parts of every value at a free tag are at free tags, every value at
-  a free tag holds no handle, in every state.
+* `NoHandle.of_free`, `AllNoHandle.of_free`: if the parts of every value at a free tag are at
+  free tags, every value at a free tag holds no handle, in every state.
 * `Reach.withOp_iff`, `NoHandle.withOp_iff`: what a value reaches, and whether it holds a handle,
   don't depend on the interpretation's rules.
 -/
@@ -52,6 +52,13 @@ theorem NoHandle.of_free {Γ : Interp} {heads : Nat → Bool}
   | part _ hp ih => exact hparts _ _ _ ih hp
   | cell _ _ ih => simp at ih
   | caps _ _ _ ih => simp at ih
+
+/-- **No value at a free tag holds a handle**, in any state, if the parts of every value at a free
+tag are at free tags. -/
+theorem AllNoHandle.of_free {Γ : Interp} {heads : Nat → Bool}
+    (hparts : ∀ t x w, Ty.freeBy heads t = true → Γ.parts t x w → Ty.freeBy heads w.1 = true)
+    {t : Ty} (ht : Ty.freeBy heads t = true) : AllNoHandle Γ t :=
+  fun s v => NoHandle.of_free hparts s ⟨t, v⟩ ht
 
 section
 variable (Γ : Interp) (op : (k : Nat × Array Ty) → Option (Op Γ.I Γ.W (Γ.St k)))
